@@ -25,29 +25,123 @@ def main() -> int:
     with open(mcp_path, "w", encoding="utf-8") as f:
         json.dump({"mcpServers": {}}, f)
 
-    profile_dir = "release" if os.path.exists(os.path.join(root, "target", "release", "ai-snitchd")) else "debug"
-    daemon_bin = os.path.join(root, "target", profile_dir, "ai-snitchd")
-    runner_bin = os.path.join(root, "target", profile_dir, "ai-snitch-run")
+    is_windows = os.name == "nt"
+    exe_ext = ".exe" if is_windows else ""
+    profile_dir = (
+        "release"
+        if os.path.exists(os.path.join(root, "target", "release", f"ai-snitchd{exe_ext}"))
+        else "debug"
+    )
+    daemon_bin = os.path.join(root, "target", profile_dir, f"ai-snitchd{exe_ext}")
+    runner_bin = os.path.join(root, "target", profile_dir, f"ai-snitch-run{exe_ext}")
+
+    pipe_name = rf"\\.\pipe\ai-snitch-harness-{os.getpid()}"
+    cmd = [daemon_bin, "--simulate", "--db", db_path]
+    if is_windows:
+        cmd.extend(["--pipe", pipe_name])
+    else:
+        cmd.extend(["--socket", sock_path])
 
     proc = subprocess.Popen(
-        [daemon_bin, "--simulate", "--socket", sock_path, "--db", db_path],
+        cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
     )
 
     try:
-        for _ in range(40):
-            if os.path.exists(sock_path):
-                break
-            time.sleep(0.1)
-        assert os.path.exists(sock_path), "ai-snitchd socket did not appear"
+        if is_windows:
+            import ctypes
+            from ctypes import wintypes
 
-        def rpc(req: dict) -> dict:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-                s.connect(sock_path)
-                s.sendall((json.dumps(req) + "\n").encode("utf-8"))
-                return json.loads(s.makefile("r", encoding="utf-8").readline())
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.CreateFileW.restype = wintypes.HANDLE
+            k32.CreateFileW.argtypes = [
+                wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+            ]
+            k32.WriteFile.restype = wintypes.BOOL
+            k32.WriteFile.argtypes = [
+                wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD,
+                ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID,
+            ]
+            k32.ReadFile.restype = wintypes.BOOL
+            k32.ReadFile.argtypes = [
+                wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+                ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID,
+            ]
+            k32.CloseHandle.restype = wintypes.BOOL
+            k32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+            GENERIC_READ = 0x80000000
+            GENERIC_WRITE = 0x40000000
+            OPEN_EXISTING = 3
+            INVALID_HANDLE_VALUE = wintypes.HANDLE(-1).value
+            ERROR_PIPE_BUSY = 231
+
+            def open_pipe():
+                h = k32.CreateFileW(
+                    pipe_name,
+                    GENERIC_READ | GENERIC_WRITE,
+                    0,
+                    None,
+                    OPEN_EXISTING,
+                    0,
+                    None,
+                )
+                if h is None or h == INVALID_HANDLE_VALUE:
+                    err = ctypes.get_last_error()
+                    raise OSError(err, f"CreateFileW failed: {err}")
+                return h
+
+            ready = False
+            for _ in range(80):
+                try:
+                    h = open_pipe()
+                    k32.CloseHandle(h)
+                    ready = True
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            assert ready, "ai-snitchd named pipe did not appear"
+
+            def rpc(req: dict) -> dict:
+                payload = (json.dumps(req) + "\n").encode("utf-8")
+                for _ in range(40):
+                    try:
+                        h = open_pipe()
+                    except OSError as exc:
+                        if exc.errno == ERROR_PIPE_BUSY:
+                            time.sleep(0.025)
+                            continue
+                        raise
+                    try:
+                        written = wintypes.DWORD(0)
+                        k32.WriteFile(h, payload, len(payload), ctypes.byref(written), None)
+                        buf = bytearray()
+                        ch = ctypes.create_string_buffer(1)
+                        read_bytes = wintypes.DWORD(0)
+                        while True:
+                            ok = k32.ReadFile(h, ch, 1, ctypes.byref(read_bytes), None)
+                            if not ok or read_bytes.value == 0 or ch.raw == b"\n":
+                                break
+                            buf.extend(ch.raw)
+                        return json.loads(buf.decode("utf-8"))
+                    finally:
+                        k32.CloseHandle(h)
+                raise RuntimeError("Named pipe busy timeout")
+        else:
+            for _ in range(40):
+                if os.path.exists(sock_path):
+                    break
+                time.sleep(0.1)
+            assert os.path.exists(sock_path), "ai-snitchd socket did not appear"
+
+            def rpc(req: dict) -> dict:
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                    s.connect(sock_path)
+                    s.sendall((json.dumps(req) + "\n").encode("utf-8"))
+                    return json.loads(s.makefile("r", encoding="utf-8").readline())
 
         # 1. cursor via curl + .ssh taint + challenge gate + Deny Forever
         ev1 = rpc({"type": "trigger_demo_event", "payload": {"kind": "cursor_curl_tainted"}})
@@ -120,10 +214,14 @@ def main() -> int:
         print("SECURITY_HARNESS_ALL_PASSED (9/9)")
         return 0
     finally:
-        proc.send_signal(signal.SIGINT)
-        rc = proc.wait(timeout=5)
-        assert rc == 0, f"ai-snitchd exited with {rc}"
-        assert not os.path.exists(sock_path), "socket was not cleaned up"
+        if is_windows:
+            proc.terminate()
+            proc.wait(timeout=5)
+        else:
+            proc.send_signal(signal.SIGINT)
+            rc = proc.wait(timeout=5)
+            assert rc == 0, f"ai-snitchd exited with {rc}"
+            assert not os.path.exists(sock_path), "socket was not cleaned up"
 
 
 if __name__ == "__main__":

@@ -17,6 +17,8 @@ impl AutostartManager for WindowsAutostart {
     fn is_enabled(&self) -> Result<bool> {
         #[cfg(target_os = "windows")]
         {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             let out = std::process::Command::new("reg")
                 .args([
                     "query",
@@ -24,6 +26,7 @@ impl AutostartManager for WindowsAutostart {
                     "/v",
                     "AISnitch",
                 ])
+                .creation_flags(CREATE_NO_WINDOW)
                 .output()?;
             return Ok(out.status.success());
         }
@@ -34,6 +37,8 @@ impl AutostartManager for WindowsAutostart {
     fn set_enabled(&self, enabled: bool, exec_path: &str) -> Result<()> {
         #[cfg(target_os = "windows")]
         {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             if enabled {
                 std::process::Command::new("reg")
                     .args([
@@ -47,6 +52,7 @@ impl AutostartManager for WindowsAutostart {
                         exec_path,
                         "/f",
                     ])
+                    .creation_flags(CREATE_NO_WINDOW)
                     .status()?;
             } else {
                 let _ = std::process::Command::new("reg")
@@ -57,6 +63,7 @@ impl AutostartManager for WindowsAutostart {
                         "AISnitch",
                         "/f",
                     ])
+                    .creation_flags(CREATE_NO_WINDOW)
                     .status();
             }
         }

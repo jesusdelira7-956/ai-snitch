@@ -272,32 +272,40 @@ async fn test_local_advisor(port: u16, model: String) -> Result<LocalLlmAdvice, 
 }
 
 #[tauri::command]
-fn get_autostart() -> Result<bool, String> {
-    #[cfg(target_os = "windows")]
-    {
-        return ai_snitch_os_windows::autostart::WindowsAutostart
-            .is_enabled()
-            .map_err(|e| e.to_string());
-    }
-    #[cfg(not(target_os = "windows"))]
-    LinuxAutostart.is_enabled().map_err(|e| e.to_string())
+async fn get_autostart() -> Result<bool, String> {
+    tokio::task::spawn_blocking(|| {
+        #[cfg(target_os = "windows")]
+        {
+            return ai_snitch_os_windows::autostart::WindowsAutostart
+                .is_enabled()
+                .map_err(|e| e.to_string());
+        }
+        #[cfg(not(target_os = "windows"))]
+        LinuxAutostart.is_enabled().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn set_autostart(enabled: bool) -> Result<(), String> {
-    let exe = std::env::current_exe()
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|_| "ai-snitch-desktop".into());
-    #[cfg(target_os = "windows")]
-    {
-        return ai_snitch_os_windows::autostart::WindowsAutostart
+async fn set_autostart(enabled: bool) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let exe = std::env::current_exe()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|_| "ai-snitch-desktop".into());
+        #[cfg(target_os = "windows")]
+        {
+            return ai_snitch_os_windows::autostart::WindowsAutostart
+                .set_enabled(enabled, &exe)
+                .map_err(|e| e.to_string());
+        }
+        #[cfg(not(target_os = "windows"))]
+        LinuxAutostart
             .set_enabled(enabled, &exe)
-            .map_err(|e| e.to_string());
-    }
-    #[cfg(not(target_os = "windows"))]
-    LinuxAutostart
-        .set_enabled(enabled, &exe)
-        .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -428,6 +436,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() == "dashboard" || window.label() == "prompt" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
+                    if window.label() == "prompt" {
+                        *window.state::<LatestPrompt>().0.lock().unwrap() = None;
+                    }
                     let _ = window.hide();
                     api.prevent_close();
                 }

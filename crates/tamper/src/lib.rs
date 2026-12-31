@@ -77,7 +77,10 @@ pub fn scan_prompt_injection(content: &str) -> Vec<InjectionFinding> {
 
 pub fn discover_default_configs() -> Vec<PathBuf> {
     let mut found = Vec::new();
-    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+    let home_dir = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
+    if let Some(home) = home_dir {
         for rel in [
             ".gemini/antigravity/mcp_config.json",
             ".cursor/mcp.json",

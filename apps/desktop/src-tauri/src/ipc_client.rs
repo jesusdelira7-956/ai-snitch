@@ -26,12 +26,28 @@ pub fn resolve_socket_path() -> PathBuf {
     PathBuf::from(".tmp/ai-snitch.sock")
 }
 
+#[cfg(windows)]
+async fn open_named_pipe() -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
+    use tokio::net::windows::named_pipe::ClientOptions;
+    let pipe_name = ai_snitch_os_windows::pipe_ipc::resolve_pipe_name();
+    let mut attempts = 0;
+    loop {
+        match ClientOptions::new().open(&pipe_name) {
+            Ok(client) => return Ok(client),
+            Err(e) if e.raw_os_error() == Some(231) && attempts < 40 => {
+                attempts += 1;
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 pub async fn send_request(req: IpcRequest) -> Result<IpcResponse> {
     #[cfg(unix)]
     let stream = UnixStream::connect(&resolve_socket_path()).await?;
     #[cfg(windows)]
-    let stream = tokio::net::windows::named_pipe::ClientOptions::new()
-        .open(r"\\.\pipe\ai-snitch-daemon")?;
+    let stream = open_named_pipe().await?;
 
     let (reader, mut writer) = tokio::io::split(stream);
     let mut line = serde_json::to_string(&req)?;
@@ -55,8 +71,7 @@ where
         #[cfg(unix)]
         let conn = UnixStream::connect(&resolve_socket_path()).await;
         #[cfg(windows)]
-        let conn = tokio::net::windows::named_pipe::ClientOptions::new()
-            .open(r"\\.\pipe\ai-snitch-daemon");
+        let conn = open_named_pipe().await;
 
         if let Ok(stream) = conn {
             let (reader, mut writer) = tokio::io::split(stream);

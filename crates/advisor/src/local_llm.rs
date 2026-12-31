@@ -124,7 +124,7 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
 
     let body_str = body.to_string();
     let req = format!(
-        "POST {path} HTTP/1.1\r\nHost: {endpoint}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "POST {path} HTTP/1.0\r\nHost: {endpoint}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         body_str.len(),
         body_str
     );
@@ -141,10 +141,14 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
     }
 
     let mut resp_buf = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(12), stream.read_to_end(&mut resp_buf)).await;
+    let _ = tokio::time::timeout(Duration::from_secs(30), stream.read_to_end(&mut resp_buf)).await;
     let raw = String::from_utf8_lossy(&resp_buf);
     let json_part = raw.split("\r\n\r\n").nth(1).unwrap_or("");
-    let parsed: serde_json::Value = serde_json::from_str(json_part).unwrap_or_default();
+    let json_slice = match (json_part.find('{'), json_part.rfind('}')) {
+        (Some(start), Some(end)) if end >= start => &json_part[start..=end],
+        _ => json_part,
+    };
+    let parsed: serde_json::Value = serde_json::from_str(json_slice).unwrap_or_default();
 
     let text = parsed["response"]
         .as_str()

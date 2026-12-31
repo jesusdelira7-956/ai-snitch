@@ -58,20 +58,19 @@ export default function App() {
       setPins(p);
     } catch {
       // Daemon may not be running yet
-    }
-    try {
-      setAutostart(await invoke<boolean>("get_autostart"));
-    } catch {
-      // Ignore outside Linux desktop
+      setStatus(null);
     }
   }
 
   useEffect(() => {
     refreshAll();
+    invoke<boolean>("get_autostart").then(setAutostart).catch(() => {});
+    const timer = setInterval(refreshAll, 3000);
     const unlisten = listen<{ type: string; payload: unknown }>("ai-snitch://event", () => {
       refreshAll();
     });
     return () => {
+      clearInterval(timer);
       unlisten.then((fn) => fn());
     };
   }, []);

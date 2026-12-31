@@ -358,7 +358,15 @@ impl Coordinator {
         challenge_confirmed: bool,
         wildcard_host: bool,
     ) -> Result<String, String> {
-        let entry = self.pending.lock().unwrap().remove(event_id);
+        let entry = self.pending.lock().unwrap().remove(event_id).or_else(|| {
+            self.connections
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|c| c.id == event_id)
+                .cloned()
+                .map(|ev| (ev, None))
+        });
         let Some((mut event, tx_opt)) = entry else {
             return Err("pending event not found".into());
         };

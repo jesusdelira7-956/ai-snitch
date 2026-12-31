@@ -40,6 +40,7 @@ export default function PromptPopup() {
             if (prev) return prev;
             setWildcardHost(ev.payload.payload.risk.level !== "caution");
             setChallengeOpen(false);
+            setAdvice(null);
             setError(null);
             return ev.payload.payload;
           });
@@ -66,10 +67,20 @@ export default function PromptPopup() {
         wildcardHost,
       });
       setEvent(null);
+      setAdvice(null);
       setChallengeOpen(false);
       await invoke("dismiss_prompt_window");
     } catch (e) {
-      setError(String(e));
+      const msg = String(e);
+      if (msg.includes("pending event not found")) {
+        setEvent(null);
+        setAdvice(null);
+        setChallengeOpen(false);
+        setError(null);
+        await invoke("dismiss_prompt_window").catch(() => {});
+        return;
+      }
+      setError(msg);
     }
   }
 
