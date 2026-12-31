@@ -8,6 +8,8 @@ license.workspace = true
 ai-snitch-os-windows = { path = "../../crates/os-windows" }
 clap = { workspace = true }
 anyhow = { workspace = true }
-libc = { workspace = true }
 serde = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { workspace = true }
 serde_json = { workspace = true }

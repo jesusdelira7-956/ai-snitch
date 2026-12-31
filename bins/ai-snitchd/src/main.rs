@@ -11,6 +11,7 @@ use coordinator::Coordinator;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+#[cfg(target_os = "linux")]
 use std::time::Duration;
 #[cfg(unix)]
 use tokio::net::UnixListener;

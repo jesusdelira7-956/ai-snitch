@@ -1,5 +1,6 @@
 use ai_snitch_protocol::{IpcEvent, IpcRequest, IpcResponse};
 use anyhow::Result;
+#[cfg(unix)]
 use std::path::PathBuf;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 #[cfg(unix)]
