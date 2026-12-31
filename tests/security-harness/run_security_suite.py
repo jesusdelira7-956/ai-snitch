@@ -25,8 +25,9 @@ def main() -> int:
     with open(mcp_path, "w", encoding="utf-8") as f:
         json.dump({"mcpServers": {}}, f)
 
-    daemon_bin = os.path.join(root, "target", "debug", "ai-snitchd")
-    runner_bin = os.path.join(root, "target", "debug", "ai-snitch-run")
+    profile_dir = "release" if os.path.exists(os.path.join(root, "target", "release", "ai-snitchd")) else "debug"
+    daemon_bin = os.path.join(root, "target", profile_dir, "ai-snitchd")
+    runner_bin = os.path.join(root, "target", profile_dir, "ai-snitch-run")
 
     proc = subprocess.Popen(
         [daemon_bin, "--simulate", "--socket", sock_path, "--db", db_path],
