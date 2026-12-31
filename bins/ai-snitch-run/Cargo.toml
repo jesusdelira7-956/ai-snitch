@@ -1,0 +1,13 @@
+[package]
+name = "ai-snitch-run"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ai-snitch-os-windows = { path = "../../crates/os-windows" }
+clap = { workspace = true }
+anyhow = { workspace = true }
+libc = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

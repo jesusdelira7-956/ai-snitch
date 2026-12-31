@@ -1,0 +1,9 @@
+[package]
+name = "ai-snitch-platform-abi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ai-snitch-protocol = { path = "../protocol" }
+anyhow = { workspace = true }

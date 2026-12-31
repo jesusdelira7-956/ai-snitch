@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AI-Snitch
+Comment=Local-first AI application firewall and egress shield (Jesse In The Lab)
+Exec=/usr/local/bin/ai-snitch-desktop
+Terminal=false
+Categories=System;Security;Network;
+X-GNOME-Autostart-enabled=true

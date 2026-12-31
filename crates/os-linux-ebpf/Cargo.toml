@@ -1,0 +1,8 @@
+[package]
+name = "ai-snitch-os-linux-ebpf"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+aya-ebpf = "0.1"

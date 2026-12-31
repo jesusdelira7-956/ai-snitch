@@ -1,0 +1,25 @@
+[package]
+name = "ai-snitchd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ai-snitch-protocol = { path = "../../crates/protocol" }
+ai-snitch-policy = { path = "../../crates/policy" }
+ai-snitch-engine = { path = "../../crates/engine" }
+ai-snitch-advisor = { path = "../../crates/advisor" }
+ai-snitch-tamper = { path = "../../crates/tamper" }
+ai-snitch-platform-abi = { path = "../../crates/platform-abi" }
+ai-snitch-os-linux = { path = "../../crates/os-linux" }
+ai-snitch-os-windows = { path = "../../crates/os-windows" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+libc = { workspace = true }

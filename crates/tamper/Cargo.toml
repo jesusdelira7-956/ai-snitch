@@ -1,0 +1,11 @@
+[package]
+name = "ai-snitch-tamper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ai-snitch-protocol = { path = "../protocol" }
+sha2 = { workspace = true }
+hex = { workspace = true }
+chrono = { workspace = true }

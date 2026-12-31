@@ -1,0 +1,16 @@
+[package]
+name = "ai-snitch-os-windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ai-snitch-protocol = { path = "../protocol" }
+ai-snitch-platform-abi = { path = "../platform-abi" }
+ai-snitch-engine = { path = "../engine" }
+anyhow = { workspace = true }
+serde = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }

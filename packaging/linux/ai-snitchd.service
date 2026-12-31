@@ -1,0 +1,22 @@
+[Unit]
+Description=AI-Snitch Local-First AI Application Firewall Daemon
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/ai-snitchd --socket /run/ai-snitch/daemon.sock --db /var/lib/ai-snitch/policy.db
+ExecStopPost=-/usr/sbin/nft delete table inet ai_snitch
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=ai-snitch
+StateDirectory=ai-snitch
+UMask=0000
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+CapabilityBoundingSet=CAP_BPF CAP_NET_ADMIN CAP_SYS_RESOURCE CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+AmbientCapabilities=CAP_BPF CAP_NET_ADMIN CAP_SYS_RESOURCE CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+
+[Install]
+WantedBy=multi-user.target

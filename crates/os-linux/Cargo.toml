@@ -1,0 +1,16 @@
+[package]
+name = "ai-snitch-os-linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ai-snitch-protocol = { path = "../protocol" }
+ai-snitch-platform-abi = { path = "../platform-abi" }
+anyhow = { workspace = true }
+libc = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+dirs = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }

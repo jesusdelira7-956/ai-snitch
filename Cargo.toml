@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/protocol",
+    "crates/policy",
+    "crates/engine",
+    "crates/advisor",
+    "crates/tamper",
+    "crates/platform-abi",
+    "crates/os-linux",
+    "crates/os-windows",
+    "bins/ai-snitchd",
+    "bins/ai-snitch-run",
+    "apps/desktop/src-tauri",
+]
+exclude = [
+    "crates/os-linux-ebpf",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+thiserror = "2"
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+sha2 = "0.10"
+hex = "0.4"
+clap = { version = "4", features = ["derive"] }
+libc = "0.2"
+dirs = "6"

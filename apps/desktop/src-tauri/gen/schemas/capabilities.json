@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default permissions for AI-Snitch dashboard and prompt windows","local":true,"windows":["dashboard","prompt"],"permissions":["core:default"]}}
