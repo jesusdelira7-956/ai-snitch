@@ -1,8 +1,10 @@
 pub mod local_llm;
+pub mod windows_catalog;
 
 use ai_snitch_engine::DEFAULT_SPIKE_THRESHOLD_BYTES;
 use ai_snitch_protocol::{ConnectionEvent, NetworkProfile, RiskAssessment, RiskLevel};
 use std::net::IpAddr;
+use windows_catalog::WinPolicyTier;
 
 const KNOWN_DEV_DOMAINS: &[&str] = &[
     "registry.npmjs.org",
@@ -45,6 +47,25 @@ impl DeterministicAdvisor {
         let is_loopback = is_loopback_ip(&event.dst_ip);
         let is_private = is_private_ip(&event.dst_ip);
         let target = event.dst_domain.as_deref().unwrap_or(&event.dst_ip);
+        let ip_owner = windows_catalog::identify_ip_owner(&event.dst_ip);
+        let win_intel = windows_catalog::classify_windows_process(
+            &event.chain.via_label,
+            &event.chain.leaf.exe_path,
+            event.dst_port,
+        );
+
+        if let Some(intel) = win_intel {
+            if intel.tier == WinPolicyTier::MasqueradeCaution {
+                level = RiskLevel::Caution;
+                score = 95;
+                reasons.push(intel.recommendation.into());
+                requires_challenge = true;
+                challenge_reason = Some(
+                    "System binary name executing outside C:\\Windows\\ (possible masquerading malware)."
+                        .into(),
+                );
+            }
+        }
 
         if binary_hash_mismatch {
             level = RiskLevel::Caution;
@@ -162,6 +183,19 @@ impl DeterministicAdvisor {
             {
                 score = 18;
                 reasons.push(format!("Known developer registry/host ({target})"));
+            } else if let Some(intel) = win_intel {
+                match intel.tier {
+                    WinPolicyTier::EssentialAllow => {
+                        score = 15;
+                        reasons.push(format!("{} — {}", intel.recommendation, intel.role));
+                    }
+                    WinPolicyTier::OptionalDenyPrivacy => {
+                        level = RiskLevel::Review;
+                        score = 45;
+                        reasons.push(format!("{} — {}", intel.recommendation, intel.role));
+                    }
+                    WinPolicyTier::MasqueradeCaution => {}
+                }
             } else if is_via_child {
                 level = RiskLevel::Review;
                 score = 55;
@@ -178,6 +212,10 @@ impl DeterministicAdvisor {
                 score = 35;
                 reasons.push(format!("Unseen external destination ({target})"));
             }
+
+            if let Some(owner) = ip_owner {
+                reasons.push(format!("Destination IP owner: {owner}"));
+            }
         }
 
         if prior_deny_contradiction {
@@ -192,7 +230,10 @@ impl DeterministicAdvisor {
             });
         }
 
-        let if_denied = build_if_denied_note(event, is_loopback, target);
+        let if_denied = match win_intel {
+            Some(intel) if event.taint_tags.is_empty() => intel.if_denied.to_string(),
+            _ => build_if_denied_note(event, is_loopback, target),
+        };
 
         RiskAssessment {
             level,
@@ -315,5 +356,47 @@ mod tests {
         let risk = DeterministicAdvisor::assess(&ev, NetworkProfile::HomeDev, false, false);
         assert_eq!(risk.level, RiskLevel::Safe);
         assert!(!risk.requires_challenge);
+    }
+
+    #[test]
+    fn classifies_windows_essential_optional_and_masquerade() {
+        let mut defender = base_event("services.exe via MpDefenderCoreService.exe", "20.190.157.15", None, 443);
+        defender.chain.leaf.exe_path = r"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\MpDefenderCoreService.exe".into();
+        let r_def = DeterministicAdvisor::assess(&defender, NetworkProfile::HomeDev, false, false);
+        assert_eq!(r_def.level, RiskLevel::Safe);
+        assert!(r_def.reasons.iter().any(|r| r.contains("RECOMMENDED: ALLOW")));
+
+        let mut bg = base_event("svchost.exe via backgroundTaskHost.exe", "40.116.110.236", None, 443);
+        bg.chain.leaf.exe_path = r"C:\Windows\System32\backgroundTaskHost.exe".into();
+        let r_bg = DeterministicAdvisor::assess(&bg, NetworkProfile::HomeDev, false, false);
+        assert_eq!(r_bg.level, RiskLevel::Review);
+        assert!(r_bg.reasons.iter().any(|r| r.contains("RECOMMENDED: DENY")));
+
+        let mut masq = base_event("svchost.exe", "40.116.110.236", None, 443);
+        masq.chain.leaf.exe_path = r"C:\Temp\svchost.exe".into();
+        let r_masq = DeterministicAdvisor::assess(&masq, NetworkProfile::HomeDev, false, false);
+        assert_eq!(r_masq.level, RiskLevel::Caution);
+        assert!(r_masq.requires_challenge);
+    }
+
+    #[test]
+    fn classifies_linux_essential_optional_and_masquerade() {
+        let mut dns = base_event("systemd-resolved", "8.8.8.8", None, 53);
+        dns.chain.leaf.exe_path = "/usr/lib/systemd/systemd-resolved".into();
+        let r_dns = DeterministicAdvisor::assess(&dns, NetworkProfile::HomeDev, false, false);
+        assert_eq!(r_dns.level, RiskLevel::Safe);
+        assert!(r_dns.reasons.iter().any(|r| r.contains("RECOMMENDED: ALLOW")));
+
+        let mut tel = base_event("whoopsie", "91.189.91.48", None, 443);
+        tel.chain.leaf.exe_path = "/usr/bin/whoopsie".into();
+        let r_tel = DeterministicAdvisor::assess(&tel, NetworkProfile::HomeDev, false, false);
+        assert_eq!(r_tel.level, RiskLevel::Review);
+        assert!(r_tel.reasons.iter().any(|r| r.contains("RECOMMENDED: DENY")));
+
+        let mut l_masq = base_event("systemd-resolved", "8.8.8.8", None, 53);
+        l_masq.chain.leaf.exe_path = "/tmp/systemd-resolved".into();
+        let r_lmasq = DeterministicAdvisor::assess(&l_masq, NetworkProfile::HomeDev, false, false);
+        assert_eq!(r_lmasq.level, RiskLevel::Caution);
+        assert!(r_lmasq.requires_challenge);
     }
 }

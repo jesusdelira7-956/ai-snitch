@@ -1,7 +1,21 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Activity, AlertTriangle, HelpCircle, Play, Settings, Shield, Trash2, X } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  FileText,
+  FolderOpen,
+  HelpCircle,
+  Moon,
+  Play,
+  Settings,
+  Shield,
+  Sun,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useTheme } from "./useTheme";
 import type {
   AlertEvent,
   ConfigPinRecord,
@@ -18,6 +32,8 @@ import type {
 type Tab = "connections" | "rules" | "alerts" | "tamper" | "settings";
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme();
+  const isLight = theme === "light";
   const [tab, setTab] = useState<Tab>("connections");
   const [status, setStatus] = useState<DaemonStatus | null>(null);
   const [connections, setConnections] = useState<ConnectionEvent[]>([]);
@@ -25,6 +41,7 @@ export default function App() {
   const [alerts, setAlerts] = useState<AlertEvent[]>([]);
   const [pins, setPins] = useState<ConfigPinRecord[]>([]);
   const [pinPath, setPinPath] = useState("AGENTS.md");
+  const [pinMessage, setPinMessage] = useState<string | null>(null);
   const [autostart, setAutostart] = useState(false);
   const [newVia, setNewVia] = useState("*");
   const [newHost, setNewHost] = useState("*");
@@ -92,7 +109,7 @@ export default function App() {
 
   return (
     <div
-      className="lab-bg flex h-screen flex-col text-slate-100"
+      className={`lab-bg flex h-screen flex-col ${isLight ? "text-slate-900" : "text-slate-100"}`}
       onClick={() => {
         setCtxMenu(null);
         setHelpOpen(false);
@@ -108,14 +125,26 @@ export default function App() {
           />
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="bg-gradient-to-r from-white via-sky-100 to-sky-300 bg-clip-text text-sm font-bold tracking-wide text-transparent">
+              <h1
+                className={
+                  isLight
+                    ? "text-sm font-bold tracking-wide text-slate-900"
+                    : "bg-gradient-to-r from-white via-sky-100 to-sky-300 bg-clip-text text-sm font-bold tracking-wide text-transparent"
+                }
+              >
                 AI-SNITCH
               </h1>
-              <span className="rounded-full border border-sky-400/40 bg-sky-400/15 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                  isLight
+                    ? "border-sky-600/40 bg-sky-500/15 text-sky-800"
+                    : "border-sky-400/40 bg-sky-400/15 text-sky-300"
+                }`}
+              >
                 Jesse In The Lab
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">
+            <p className={`text-[11px] ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {status
                 ? `${status.total_connections} flows · ${status.blocked_connections} blocked · ${status.active_rules} rules`
                 : "Daemon disconnected (start ai-snitchd)"}
@@ -129,7 +158,9 @@ export default function App() {
             onChange={(e) =>
               invoke("set_mode", { mode: e.target.value as OperationMode }).then(refreshAll)
             }
-            className="glass-input rounded-lg px-2.5 py-1.5 text-xs text-slate-200"
+            className={`glass-input rounded-lg px-2.5 py-1.5 text-xs ${
+              isLight ? "text-slate-900" : "text-slate-200"
+            }`}
           >
             <option value="interactive">Mode: Interactive</option>
             <option value="autopilot">Mode: Autopilot</option>
@@ -142,7 +173,9 @@ export default function App() {
             onChange={(e) =>
               invoke("set_profile", { profile: e.target.value as NetworkProfile }).then(refreshAll)
             }
-            className="glass-input rounded-lg px-2.5 py-1.5 text-xs text-slate-200"
+            className={`glass-input rounded-lg px-2.5 py-1.5 text-xs ${
+              isLight ? "text-slate-900" : "text-slate-200"
+            }`}
           >
             <option value="home_dev">Profile: Home Dev</option>
             <option value="public_wifi">Profile: Public Wi-Fi</option>
@@ -162,12 +195,35 @@ export default function App() {
             {status?.firewall_paused ? "Firewall Paused — Resume" : "Pause Firewall"}
           </button>
 
+          <button
+            onClick={toggleTheme}
+            title={isLight ? "Switch to Dark Mode" : "Switch to Light Mode"}
+            aria-label={isLight ? "Switch to Dark Mode" : "Switch to Light Mode"}
+            className={`glass-btn flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+              isLight ? "text-slate-800" : "text-slate-200"
+            }`}
+          >
+            {isLight ? (
+              <>
+                <Moon className="h-3.5 w-3.5 text-sky-700" />
+                Dark
+              </>
+            ) : (
+              <>
+                <Sun className="h-3.5 w-3.5 text-amber-300" />
+                Light
+              </>
+            )}
+          </button>
+
           <div className="relative" onClick={(e) => e.stopPropagation()}>
             <button
               onClick={() => setHelpOpen((v) => !v)}
-              className="glass-btn flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-200"
+              className={`glass-btn flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                isLight ? "text-slate-800" : "text-slate-200"
+              }`}
             >
-              <HelpCircle className="h-3.5 w-3.5 text-sky-400" />
+              <HelpCircle className={`h-3.5 w-3.5 ${isLight ? "text-sky-700" : "text-sky-400"}`} />
               Help
             </button>
 
@@ -179,22 +235,34 @@ export default function App() {
                     alt="Jesse In The Lab"
                     className="h-24 w-full object-cover"
                   />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0e1620] via-transparent to-transparent" />
+                  <div
+                    className={`pointer-events-none absolute inset-0 bg-gradient-to-t ${
+                      isLight ? "from-white/80" : "from-[#0e1620]"
+                    } via-transparent to-transparent`}
+                  />
                 </div>
-                <div className="flex items-center justify-between border-b border-sky-400/15 pb-2">
-                  <span className="font-semibold text-white">AI-Snitch — How to Use</span>
+                <div
+                  className={`flex items-center justify-between border-b pb-2 ${
+                    isLight ? "border-slate-300" : "border-sky-400/15"
+                  }`}
+                >
+                  <span className={`font-semibold ${isLight ? "text-slate-900" : "text-white"}`}>
+                    AI-Snitch — How to Use
+                  </span>
                   <button
                     onClick={() => setHelpOpen(false)}
-                    className="text-slate-400 hover:text-white"
+                    className={isLight ? "text-slate-600 hover:text-slate-950" : "text-slate-400 hover:text-white"}
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
 
-                <div className="mt-3 space-y-2.5 text-slate-300">
+                <div className={`mt-3 space-y-2.5 ${isLight ? "text-slate-800" : "text-slate-300"}`}>
                   <div>
-                    <div className="font-semibold text-sky-300">1. Live Connections</div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
+                    <div className={`font-semibold ${isLight ? "text-sky-800" : "text-sky-300"}`}>
+                      1. Live Connections
+                    </div>
+                    <p className={`mt-0.5 text-[11px] ${isLight ? "text-slate-700" : "text-slate-400"}`}>
                       Monitors real-time outbound sockets with <code>Parent via Child</code> chains
                       (e.g. <code>cursor via curl</code>). Right-click any row to <b>Allow/Deny
                       Forever</b> or <b>Session</b>. Use <b>Pause Firewall</b> in the header for an
@@ -203,8 +271,10 @@ export default function App() {
                   </div>
 
                   <div>
-                    <div className="font-semibold text-sky-300">2. Rules</div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
+                    <div className={`font-semibold ${isLight ? "text-sky-800" : "text-sky-300"}`}>
+                      2. Rules
+                    </div>
+                    <p className={`mt-0.5 text-[11px] ${isLight ? "text-slate-700" : "text-slate-400"}`}>
                       Create proactive rules by <b>Process / Via</b> (or <code>*</code>),{" "}
                       <b>Host/IP</b> (or <code>*</code>), and optional <b>Port</b>. Click{" "}
                       <b>Allow System DNS (systemd-resolved:53)</b> to pre-allow OS DNS. Rules are
@@ -213,8 +283,10 @@ export default function App() {
                   </div>
 
                   <div>
-                    <div className="font-semibold text-sky-300">3. Security Alerts</div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
+                    <div className={`font-semibold ${isLight ? "text-sky-800" : "text-sky-300"}`}>
+                      3. Security Alerts
+                    </div>
+                    <p className={`mt-0.5 text-[11px] ${isLight ? "text-slate-700" : "text-slate-400"}`}>
                       Logs auto-blocked threats: <code>~/.ssh</code> / <code>~/.gnupg</code> file
                       taint, <code>&gt;50 MB/30s</code> upload spikes, high-entropy DNS tunneling,
                       local blocklist hits, and binary SHA-256 mismatches.
@@ -222,8 +294,10 @@ export default function App() {
                   </div>
 
                   <div>
-                    <div className="font-semibold text-sky-300">4. Config &amp; MCP Shield</div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
+                    <div className={`font-semibold ${isLight ? "text-sky-800" : "text-sky-300"}`}>
+                      4. Config &amp; MCP Shield
+                    </div>
+                    <p className={`mt-0.5 text-[11px] ${isLight ? "text-slate-700" : "text-slate-400"}`}>
                       Click <b>Auto-Discover &amp; Pin</b> (or enter a path + <b>Pin SHA-256</b>) to
                       protect <code>mcp_config.json</code>, <code>AGENTS.md</code>,{" "}
                       <code>CLAUDE.md</code>, and <code>.cursor/mcp.json</code>. Click{" "}
@@ -233,8 +307,10 @@ export default function App() {
                   </div>
 
                   <div>
-                    <div className="font-semibold text-sky-300">5. Settings</div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
+                    <div className={`font-semibold ${isLight ? "text-sky-800" : "text-sky-300"}`}>
+                      5. Settings
+                    </div>
+                    <p className={`mt-0.5 text-[11px] ${isLight ? "text-slate-700" : "text-slate-400"}`}>
                       Toggle login <b>Autostart</b> and <b>Air-Gap Fail-Closed</b> (omits{" "}
                       <code>nftables</code> bypass). Configure <b>Local LLM Advisor</b>{" "}
                       (<code>127.0.0.1</code> Ollama <code>:11434</code>, Lemonade <code>:8000</code>
@@ -243,8 +319,8 @@ export default function App() {
                     </p>
                   </div>
 
-                  <div className="border-t border-sky-400/15 pt-2.5">
-                    <div className="mb-1.5 font-semibold text-amber-300">
+                  <div className={`border-t pt-2.5 ${isLight ? "border-slate-300" : "border-sky-400/15"}`}>
+                    <div className={`mb-1.5 font-semibold ${isLight ? "text-amber-800" : "text-amber-300"}`}>
                       Security Drills (Safe Synthetic Tests)
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -262,9 +338,9 @@ export default function App() {
                             invoke("trigger_demo_event", { kind }).then(refreshAll);
                             setHelpOpen(false);
                           }}
-                          className="flex items-center gap-1.5 rounded border border-[#1e2736] bg-[#090c10] px-2.5 py-1.5 text-[11px] text-slate-200 hover:border-emerald-500/50 hover:bg-slate-800"
+                          className="theme-control flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-[11px] font-medium hover:border-emerald-600"
                         >
-                          <Play className="h-3 w-3 text-emerald-400" />
+                          <Play className={`h-3 w-3 ${isLight ? "text-emerald-700" : "text-emerald-400"}`} />
                           {label}
                         </button>
                       ))}
@@ -278,7 +354,7 @@ export default function App() {
       </header>
 
       {/* Tabs */}
-      <nav className="flex gap-1 border-b border-sky-400/15 bg-[#0e1620]/65 px-5 pt-2 backdrop-blur-md">
+      <nav className="theme-nav flex gap-1 border-b px-5 pt-2 backdrop-blur-md">
         {(
           [
             ["connections", "Live Connections", Activity],
@@ -293,7 +369,11 @@ export default function App() {
             onClick={() => setTab(id)}
             className={`flex items-center gap-1.5 border-b-2 px-3.5 py-2 text-xs font-medium transition ${
               tab === id
-                ? "border-sky-400 text-sky-300"
+                ? isLight
+                  ? "rounded-t-md border-sky-700 bg-sky-100/80 font-semibold text-sky-950"
+                  : "border-sky-400 text-sky-300"
+                : isLight
+                ? "border-transparent text-slate-700 hover:bg-slate-200/60 hover:text-slate-950"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
           >
@@ -308,7 +388,7 @@ export default function App() {
         {tab === "connections" && (
           <div className="glass-panel overflow-hidden rounded-xl">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#1e2736] bg-[#0d1117] text-slate-400 uppercase">
+              <thead className="theme-thead border-b uppercase">
                 <tr>
                   <th className="px-3 py-2.5">Process Chain (Via)</th>
                   <th className="px-3 py-2.5">Destination</th>
@@ -316,7 +396,7 @@ export default function App() {
                   <th className="px-3 py-2.5">Verdict</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1e2736]">
+              <tbody className={`divide-y ${isLight ? "divide-slate-200" : "divide-[#1e2736]"}`}>
                 {connections.map((c) => (
                   <tr
                     key={c.id}
@@ -324,26 +404,38 @@ export default function App() {
                       e.preventDefault();
                       setCtxMenu({ x: e.clientX, y: e.clientY, conn: c });
                     }}
-                    className="hover:bg-slate-800/40"
+                    className={isLight ? "hover:bg-sky-500/10" : "hover:bg-slate-800/40"}
                   >
-                    <td className="px-3 py-2 font-mono text-slate-200">{c.chain.via_label}</td>
-                    <td className="px-3 py-2 font-mono text-slate-300">
+                    <td className={`px-3 py-2 font-mono ${isLight ? "text-slate-900" : "text-slate-200"}`}>
+                      {c.chain.via_label}
+                    </td>
+                    <td className={`px-3 py-2 font-mono ${isLight ? "text-slate-700" : "text-slate-300"}`}>
                       {(c.dst_domain ?? c.dst_ip) + ":" + c.dst_port}
                     </td>
                     <td className="px-3 py-2">
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
                           c.risk.level === "caution"
-                            ? "bg-red-500/20 text-red-300"
+                            ? isLight
+                              ? "border border-red-500/35 bg-red-500/15 text-red-800"
+                              : "bg-red-500/20 text-red-300"
                             : c.risk.level === "review"
-                            ? "bg-amber-500/20 text-amber-300"
+                            ? isLight
+                              ? "border border-amber-500/40 bg-amber-500/18 text-amber-900"
+                              : "bg-amber-500/20 text-amber-300"
+                            : isLight
+                            ? "border border-emerald-500/35 bg-emerald-500/15 text-emerald-800"
                             : "bg-emerald-500/20 text-emerald-300"
                         }`}
                       >
                         {c.risk.level}
                       </span>
                     </td>
-                    <td className="px-3 py-2 font-mono uppercase text-slate-300">
+                    <td
+                      className={`px-3 py-2 font-mono uppercase ${
+                        isLight ? "text-slate-800" : "text-slate-300"
+                      }`}
+                    >
                       {c.verdict ?? "pending"}
                     </td>
                   </tr>
@@ -362,29 +454,29 @@ export default function App() {
 
         {tab === "rules" && (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#1e2736] bg-[#11161f] p-3 text-xs">
+            <div className="theme-subsurface flex flex-wrap items-center gap-2 rounded-lg border p-3 text-xs">
               <input
                 value={newVia}
                 onChange={(e) => setNewVia(e.target.value)}
                 placeholder="Process / Via (e.g. antigravity or *)"
-                className="w-44 rounded border border-[#1e2736] bg-[#090c10] px-2.5 py-1.5 text-slate-200"
+                className="theme-control w-44 rounded border px-2.5 py-1.5"
               />
               <input
                 value={newHost}
                 onChange={(e) => setNewHost(e.target.value)}
                 placeholder="Host or IP (e.g. * or api.github.com)"
-                className="w-48 rounded border border-[#1e2736] bg-[#090c10] px-2.5 py-1.5 text-slate-200"
+                className="theme-control w-48 rounded border px-2.5 py-1.5"
               />
               <input
                 value={newPort}
                 onChange={(e) => setNewPort(e.target.value)}
                 placeholder="Port (optional)"
-                className="w-28 rounded border border-[#1e2736] bg-[#090c10] px-2.5 py-1.5 text-slate-200"
+                className="theme-control w-28 rounded border px-2.5 py-1.5"
               />
               <select
                 value={newAction}
                 onChange={(e) => setNewAction(e.target.value as DecisionAction)}
-                className="rounded border border-[#1e2736] bg-[#090c10] px-2.5 py-1.5 text-slate-200"
+                className="theme-control rounded border px-2.5 py-1.5"
               >
                 <option value="allow">Allow</option>
                 <option value="deny">Deny</option>
@@ -392,7 +484,7 @@ export default function App() {
               <select
                 value={newScope}
                 onChange={(e) => setNewScope(e.target.value as RuleScope)}
-                className="rounded border border-[#1e2736] bg-[#090c10] px-2.5 py-1.5 text-slate-200"
+                className="theme-control rounded border px-2.5 py-1.5"
               >
                 <option value="forever">Forever</option>
                 <option value="session">Session</option>
@@ -427,14 +519,88 @@ export default function App() {
                     notes: "System DNS preset",
                   }).then(refreshAll)
                 }
-                className="rounded border border-[#1e2736] bg-[#090c10] px-2.5 py-1.5 text-slate-300 hover:bg-slate-800"
+                className="theme-control rounded border px-2.5 py-1.5 font-medium hover:border-sky-500"
               >
                 Allow System DNS (systemd-resolved:53)
+              </button>
+              <button
+                onClick={async () => {
+                  const prof = status?.profile ?? "home_dev";
+                  const presets: Array<[string, number]> = [
+                    ["services.exe via MpDefenderCoreService.exe", 443],
+                    ["services.exe via svchost.exe", 443],
+                    ["Antigravity.exe via language_server.exe", 443],
+                    ["Antigravity.exe", 443],
+                    ["ai-snitch-desktop.exe via msedgewebview2.exe", 443],
+                    ["msedgewebview2.exe", 443],
+                    ["svchost.exe", 53],
+                  ];
+                  for (const [via, port] of presets) {
+                    const exists = rules.some(
+                      (r) => r.via_label === via && r.dst_host === "*" && r.dst_port === port
+                    );
+                    if (!exists) {
+                      await invoke("add_rule", {
+                        profile: prof,
+                        viaLabel: via,
+                        dstHost: "*",
+                        dstPort: port,
+                        protocol: null,
+                        action: "allow",
+                        scope: "forever",
+                        notes: "Windows 11 Core Whitelist preset",
+                      });
+                    }
+                  }
+                  refreshAll();
+                }}
+                className={`rounded border px-2.5 py-1.5 ${
+                  isLight
+                    ? "border-emerald-600/55 bg-emerald-100 font-semibold text-emerald-950 hover:bg-emerald-200"
+                    : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                }`}
+              >
+                + Windows 11 Core Whitelist
+              </button>
+              <button
+                onClick={async () => {
+                  const prof = status?.profile ?? "home_dev";
+                  const bloat = [
+                    "svchost.exe via backgroundTaskHost.exe",
+                    "CompatTelRunner.exe",
+                    "svchost.exe via Widgets.exe",
+                  ];
+                  for (const via of bloat) {
+                    const exists = rules.some(
+                      (r) => r.via_label === via && r.dst_host === "*" && r.action === "deny"
+                    );
+                    if (!exists) {
+                      await invoke("add_rule", {
+                        profile: prof,
+                        viaLabel: via,
+                        dstHost: "*",
+                        dstPort: null,
+                        protocol: null,
+                        action: "deny",
+                        scope: "forever",
+                        notes: "Block Windows Bloat/Feeds preset",
+                      });
+                    }
+                  }
+                  refreshAll();
+                }}
+                className={`rounded border px-2.5 py-1.5 ${
+                  isLight
+                    ? "border-amber-600/55 bg-amber-100 font-semibold text-amber-950 hover:bg-amber-200"
+                    : "border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                }`}
+              >
+                + Block Windows Bloat/Feeds
               </button>
             </div>
             <div className="glass-panel overflow-hidden rounded-xl">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#1e2736] bg-[#0d1117] text-slate-400 uppercase">
+              <thead className="theme-thead border-b uppercase">
                 <tr>
                   <th className="px-3 py-2.5">Via</th>
                   <th className="px-3 py-2.5">Host</th>
@@ -444,21 +610,32 @@ export default function App() {
                   <th className="px-3 py-2.5"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1e2736]">
+              <tbody className={`divide-y ${isLight ? "divide-slate-200" : "divide-[#1e2736]"}`}>
                 {rules.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-800/40">
-                    <td className="px-3 py-2 font-mono">{r.via_label}</td>
-                    <td className="px-3 py-2 font-mono">
+                  <tr
+                    key={r.id}
+                    className={isLight ? "hover:bg-sky-500/10" : "hover:bg-slate-800/40"}
+                  >
+                    <td className={`px-3 py-2 font-mono ${isLight ? "text-slate-900" : ""}`}>
+                      {r.via_label}
+                    </td>
+                    <td className={`px-3 py-2 font-mono ${isLight ? "text-slate-700" : ""}`}>
                       {r.dst_host}
                       {r.dst_port ? `:${r.dst_port}` : ""}
                     </td>
-                    <td className="px-3 py-2 uppercase">{r.action}</td>
-                    <td className="px-3 py-2 uppercase text-slate-400">{r.scope}</td>
-                    <td className="px-3 py-2 font-mono">{r.hit_count}</td>
+                    <td className={`px-3 py-2 uppercase ${isLight ? "text-slate-900" : ""}`}>
+                      {r.action}
+                    </td>
+                    <td className={`px-3 py-2 uppercase ${isLight ? "text-slate-600" : "text-slate-400"}`}>
+                      {r.scope}
+                    </td>
+                    <td className={`px-3 py-2 font-mono ${isLight ? "text-slate-800" : ""}`}>
+                      {r.hit_count}
+                    </td>
                     <td className="px-3 py-2 text-right">
                       <button
                         onClick={() => invoke("delete_rule", { ruleId: r.id }).then(refreshAll)}
-                        className="text-slate-400 hover:text-red-400"
+                        className={isLight ? "text-slate-500 hover:text-red-600" : "text-slate-400 hover:text-red-400"}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -476,17 +653,31 @@ export default function App() {
             {alerts.map((a) => (
               <div
                 key={a.id}
-                className="rounded-lg border border-red-500/30 bg-[#11161f] p-3 text-xs"
+                className={`rounded-lg border p-3 text-xs ${
+                  isLight
+                    ? "border-red-400 bg-red-50 text-slate-900"
+                    : "border-red-500/30 bg-[#11161f]"
+                }`}
               >
-                <div className="flex items-center justify-between font-semibold text-red-300">
+                <div
+                  className={`flex items-center justify-between font-semibold ${
+                    isLight ? "text-red-800" : "text-red-300"
+                  }`}
+                >
                   <span>{a.title}</span>
-                  <span className="font-mono text-[11px] text-slate-400">{a.dst_target}</span>
+                  <span className={`font-mono text-[11px] ${isLight ? "text-slate-600" : "text-slate-400"}`}>
+                    {a.dst_target}
+                  </span>
                 </div>
-                <p className="mt-1 text-slate-300">{a.detail}</p>
+                <p className={`mt-1 ${isLight ? "text-slate-800" : "text-slate-300"}`}>{a.detail}</p>
               </div>
             ))}
             {alerts.length === 0 && (
-              <div className="rounded-lg border border-[#1e2736] bg-[#11161f] p-6 text-center text-xs text-slate-500">
+              <div
+                className={`theme-subsurface rounded-lg border p-6 text-center text-xs ${
+                  isLight ? "text-slate-600" : "text-slate-500"
+                }`}
+              >
                 No security alerts raised.
               </div>
             )}
@@ -495,44 +686,126 @@ export default function App() {
 
         {tab === "tamper" && (
           <div className="space-y-4">
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 value={pinPath}
                 onChange={(e) => setPinPath(e.target.value)}
                 placeholder="Path to pin (e.g. AGENTS.md or mcp_config.json)"
-                className="flex-1 rounded border border-[#1e2736] bg-[#11161f] px-3 py-1.5 text-xs text-slate-200"
+                className="theme-control min-w-[240px] flex-1 rounded border px-3 py-1.5 text-xs"
               />
               <button
-                onClick={() => invoke("pin_config_file", { path: pinPath }).then(refreshAll)}
+                onClick={async () => {
+                  try {
+                    const selected = await invoke<string | null>("pick_config_file");
+                    if (selected) {
+                      setPinPath(selected);
+                      await invoke("pin_config_file", { path: selected });
+                      setPinMessage(`Pinned SHA-256: ${selected}`);
+                      refreshAll();
+                    }
+                  } catch (e) {
+                    setPinMessage(String(e));
+                  }
+                }}
+                className={`glass-btn flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                  isLight ? "text-slate-900" : "text-slate-200"
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Browse File
+              </button>
+              <button
+                onClick={async () => {
+                  try {
+                    const res = await invoke<[string, string[]] | null>("pick_config_folder");
+                    if (res) {
+                      const [folder, files] = res;
+                      setPinPath(folder);
+                      for (const f of files) {
+                        await invoke("pin_config_file", { path: f });
+                      }
+                      refreshAll();
+                      setPinMessage(
+                        files.length > 0
+                          ? `Pinned ${files.length} file(s) from ${folder}`
+                          : `No standard AI config files (AGENTS.md, CLAUDE.md, GEMINI.md, mcp_config.json) found in ${folder}`
+                      );
+                    }
+                  } catch (e) {
+                    setPinMessage(String(e));
+                  }
+                }}
+                className={`glass-btn flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                  isLight ? "text-slate-900" : "text-slate-200"
+                }`}
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                Browse Folder
+              </button>
+              <button
+                onClick={async () => {
+                  try {
+                    await invoke("pin_config_file", { path: pinPath });
+                    setPinMessage(`Pinned SHA-256: ${pinPath}`);
+                    refreshAll();
+                  } catch (e) {
+                    setPinMessage(String(e));
+                  }
+                }}
                 className="rounded bg-emerald-600/90 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
               >
-                Pin SHA-256
+                + Pin SHA-256
               </button>
               <button
                 onClick={() => invoke("scan_config_files").then(refreshAll)}
-                className="glass-btn rounded-lg px-3 py-1.5 text-xs text-slate-200"
+                className={`glass-btn rounded-lg px-3 py-1.5 text-xs font-medium ${
+                  isLight ? "text-slate-900" : "text-slate-200"
+                }`}
               >
                 Scan All
               </button>
               <button
                 onClick={() => invoke("auto_discover_config_pins").then(refreshAll)}
-                className="glass-btn rounded-lg px-3 py-1.5 text-xs text-sky-300"
+                className={`glass-btn rounded-lg px-3 py-1.5 text-xs font-medium ${
+                  isLight ? "text-sky-800" : "text-sky-300"
+                }`}
               >
                 Auto-Discover &amp; Pin
               </button>
             </div>
+            {pinMessage && (
+              <div
+                className={`rounded border px-3 py-2 text-xs ${
+                  pinMessage.startsWith("Pinned")
+                    ? isLight
+                      ? "border-emerald-600/45 bg-emerald-50 font-medium text-emerald-950"
+                      : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                    : isLight
+                    ? "border-amber-600/45 bg-amber-50 font-medium text-amber-950"
+                    : "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                }`}
+              >
+                {pinMessage}
+              </div>
+            )}
             <div className="space-y-2">
               {pins.map((p) => (
                 <div
                   key={p.path}
-                  className="rounded-lg border border-[#1e2736] bg-[#11161f] p-3 text-xs"
+                  className="theme-subsurface rounded-lg border p-3 text-xs"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-slate-200">{p.path}</span>
+                    <span className={`font-mono ${isLight ? "font-semibold text-slate-900" : "text-slate-200"}`}>
+                      {p.path}
+                    </span>
                     <span
                       className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
                         p.status === "valid"
-                          ? "bg-emerald-500/20 text-emerald-300"
+                          ? isLight
+                            ? "border border-emerald-600/40 bg-emerald-100 text-emerald-900"
+                            : "bg-emerald-500/20 text-emerald-300"
+                          : isLight
+                          ? "border border-red-600/40 bg-red-100 text-red-900"
                           : "bg-red-500/20 text-red-300"
                       }`}
                     >
@@ -540,14 +813,18 @@ export default function App() {
                     </span>
                   </div>
                   {p.findings.map((f, i) => (
-                    <div key={i} className="mt-1 text-[11px] text-red-300">
+                    <div key={i} className={`mt-1 text-[11px] ${isLight ? "text-red-800" : "text-red-300"}`}>
                       {f.rule}: {f.snippet}
                     </div>
                   ))}
                 </div>
               ))}
               {pins.length === 0 && (
-                <div className="rounded-lg border border-[#1e2736] bg-[#11161f] p-6 text-center text-xs text-slate-500">
+                <div
+                  className={`theme-subsurface rounded-lg border p-6 text-center text-xs ${
+                    isLight ? "text-slate-600" : "text-slate-500"
+                  }`}
+                >
                   No AI config/MCP files pinned yet.
                 </div>
               )}
@@ -558,8 +835,29 @@ export default function App() {
         {tab === "settings" && (
           <div className="max-w-xl space-y-4 text-xs">
             <div className="glass-card space-y-4 rounded-xl p-4">
+              <div className="flex items-center justify-between">
+                <span>Appearance Theme</span>
+                <button
+                  onClick={toggleTheme}
+                  className={`glass-btn flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                    isLight ? "text-slate-800" : "text-slate-200"
+                  }`}
+                >
+                  {isLight ? (
+                    <>
+                      <Moon className="h-3.5 w-3.5 text-sky-700" />
+                      Switch to Dark Mode
+                    </>
+                  ) : (
+                    <>
+                      <Sun className="h-3.5 w-3.5 text-amber-300" />
+                      Switch to Light Mode
+                    </>
+                  )}
+                </button>
+              </div>
               <label className="flex items-center justify-between">
-                <span>Launch AI-Snitch at login (Linux autostart)</span>
+                <span>Launch AI-Snitch at login (Autostart)</span>
                 <input
                   type="checkbox"
                   checked={autostart}
@@ -583,8 +881,10 @@ export default function App() {
             <div className="glass-card space-y-3 rounded-xl p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="font-semibold text-white">Local LLM Advisor (127.0.0.1 — 0% Cloud)</h2>
-                  <p className="text-[11px] text-slate-400">
+                  <h2 className={`font-semibold ${isLight ? "text-slate-900" : "text-white"}`}>
+                    Local LLM Advisor (127.0.0.1 — 0% Cloud)
+                  </h2>
+                  <p className={`text-[11px] ${isLight ? "text-slate-700" : "text-slate-400"}`}>
                     Fast, lightweight CPU-friendly models for on-demand Connection Guard second opinions.
                   </p>
                 </div>
@@ -597,7 +897,7 @@ export default function App() {
                     <button
                       key={String(label)}
                       onClick={() => setLlmPort(Number(p))}
-                      className="rounded border border-[#1e2736] bg-[#090c10] px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800"
+                      className="theme-control rounded border px-2 py-1 text-[10px] font-medium hover:border-sky-500"
                     >
                       {label} :{p}
                     </button>
@@ -607,11 +907,13 @@ export default function App() {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">Preset Model</label>
+                  <label className={`mb-1 block text-[11px] ${isLight ? "font-medium text-slate-700" : "text-slate-400"}`}>
+                    Preset Model
+                  </label>
                   <select
                     value={llmModel}
                     onChange={(e) => setLlmModel(e.target.value)}
-                    className="w-full rounded border border-[#1e2736] bg-[#090c10] px-2.5 py-1.5 text-slate-200"
+                    className="theme-control w-full rounded border px-2.5 py-1.5"
                   >
                     <option value="qwen2.5:3b">qwen2.5:3b (Recommended)</option>
                     <option value="qwen2.5:1.5b">qwen2.5:1.5b (Ultra-Fast)</option>
@@ -621,20 +923,24 @@ export default function App() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">Model ID</label>
+                  <label className={`mb-1 block text-[11px] ${isLight ? "font-medium text-slate-700" : "text-slate-400"}`}>
+                    Model ID
+                  </label>
                   <input
                     value={llmModel}
                     onChange={(e) => setLlmModel(e.target.value)}
-                    className="w-full rounded border border-[#1e2736] bg-[#090c10] px-2.5 py-1.5 font-mono text-slate-200"
+                    className="theme-control w-full rounded border px-2.5 py-1.5 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">127.0.0.1 Port</label>
+                  <label className={`mb-1 block text-[11px] ${isLight ? "font-medium text-slate-700" : "text-slate-400"}`}>
+                    127.0.0.1 Port
+                  </label>
                   <input
                     type="number"
                     value={llmPort}
                     onChange={(e) => setLlmPort(Number(e.target.value) || 11434)}
-                    className="w-full rounded border border-[#1e2736] bg-[#090c10] px-2.5 py-1.5 font-mono text-slate-200"
+                    className="theme-control w-full rounded border px-2.5 py-1.5 font-mono"
                   />
                 </div>
               </div>
@@ -664,7 +970,9 @@ export default function App() {
                       setLlmTesting(false);
                     }
                   }}
-                  className="rounded border border-[#1e2736] bg-[#090c10] px-3 py-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                  className={`glass-btn rounded px-3 py-1.5 font-medium disabled:opacity-50 ${
+                    isLight ? "text-slate-900" : "text-slate-200"
+                  }`}
                 >
                   {llmTesting ? "Testing..." : "Test Connection"}
                 </button>
@@ -674,7 +982,11 @@ export default function App() {
                 <div
                   className={`rounded border p-2.5 text-[11px] ${
                     llmTestResult.available
-                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                      ? isLight
+                        ? "border-emerald-600/45 bg-emerald-50 font-medium text-emerald-950"
+                        : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                      : isLight
+                      ? "border-amber-600/45 bg-amber-50 font-medium text-amber-950"
                       : "border-amber-500/40 bg-amber-500/10 text-amber-300"
                   }`}
                 >
@@ -689,29 +1001,37 @@ export default function App() {
       {ctxMenu && (
         <div
           style={{ top: ctxMenu.y, left: ctxMenu.x }}
-          className="fixed z-50 w-44 rounded-lg border border-[#1e2736] bg-[#11161f] py-1 text-xs shadow-xl"
+          className="theme-subsurface fixed z-50 w-44 rounded-lg border py-1 text-xs shadow-xl"
         >
           <button
             onClick={() => handleContextDecision(ctxMenu.conn, "allow", "forever")}
-            className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+            className={`block w-full px-3 py-1.5 text-left ${
+              isLight ? "text-slate-900 hover:bg-slate-100" : "text-slate-100 hover:bg-slate-800"
+            }`}
           >
             Allow Forever
           </button>
           <button
             onClick={() => handleContextDecision(ctxMenu.conn, "deny", "forever")}
-            className="block w-full px-3 py-1.5 text-left text-red-300 hover:bg-slate-800"
+            className={`block w-full px-3 py-1.5 text-left ${
+              isLight ? "font-medium text-red-700 hover:bg-red-50" : "text-red-300 hover:bg-slate-800"
+            }`}
           >
             Deny Forever
           </button>
           <button
             onClick={() => handleContextDecision(ctxMenu.conn, "allow", "session")}
-            className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+            className={`block w-full px-3 py-1.5 text-left ${
+              isLight ? "text-slate-900 hover:bg-slate-100" : "text-slate-100 hover:bg-slate-800"
+            }`}
           >
             Allow Session
           </button>
           <button
             onClick={() => handleContextDecision(ctxMenu.conn, "deny", "session")}
-            className="block w-full px-3 py-1.5 text-left text-red-300 hover:bg-slate-800"
+            className={`block w-full px-3 py-1.5 text-left ${
+              isLight ? "font-medium text-red-700 hover:bg-red-50" : "text-red-300 hover:bg-slate-800"
+            }`}
           >
             Deny Session
           </button>

@@ -13,8 +13,8 @@ Clean-room, local-first, cross-platform (**Linux + Windows 11**) AI application 
 - **Parent-Process ("Via") Attribution:** Collapses shell intermediaries (`cursor via curl`, `node.exe via powershell.exe`).
 - **File-to-Network Taint & Upload-Spike Correlation:** Auto-blocks & alerts when a lineage reads `~/.ssh`, `~/.gnupg`, `.env`, or Windows Credential Manager before opening an external socket, or spikes `> 50 MB / 30s`.
 - **Covert Channel & Supply-Chain Defenses:** High-entropy DNS tunneling detector, local domain/CIDR blocklists, and **Config & MCP Shield** (`mcp_config.json`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) with SHA-256 pinning + prompt-injection/hidden-Unicode scanning.
-- **Local-First Advisor (`127.0.0.1`):** `< 5 ms` deterministic risk classifier (`SAFE` / `REVIEW` / `CAUTION`), `"Are you sure?"` challenge gate, and optional on-demand local LLM (`Ollama :11434`, `Lemonade :8000`, `llama.cpp :8080`).
-- **3D Frosted Glass UI:** Tauri v2 + React 19 + Tailwind CSS v4 dashboard, Connection Guard popup, Kill Switch (`Pause Firewall`), Manual `Add Rule`, System Tray, and login autostart.
+- **Local-First Advisor (`127.0.0.1`):** `< 5 ms` deterministic risk classifier (`SAFE` / `REVIEW` / `CAUTION`) with OS Process & Cloud IP Catalog, autonomous `Mode: Autopilot`, `"Are you sure?"` challenge gate, and optional on-demand local LLM (`Ollama :11434`, `Lemonade :8000`, `llama.cpp :8080`).
+- **3D Frosted Glass UI:** Tauri v2 + React 19 + Tailwind CSS v4 dashboard with **Dark / Light Mode** toggle, native **Browse File / Browse Folder** `+ Pin SHA-256`, Connection Guard popup, Kill Switch (`Pause Firewall`), 1-click OS rule presets, System Tray, and login autostart.
 
 ## Build & Run
 
@@ -31,6 +31,6 @@ python3 tests/security-harness/run_security_suite.py
 cargo run -p ai-snitchd -- --simulate --socket .tmp/ai-snitch.sock --db .tmp/ai-snitch.db
 ```
 
-## Installers
-- **Linux (systemd + desktop):** `sudo bash packaging/linux/install-linux.sh`
-- **Windows 11 (Service + autostart):** `powershell -ExecutionPolicy Bypass -File packaging/windows/install-windows.ps1`
+## Installers & Platform Guides
+- **Linux / Zorin OS (`systemd` + desktop):** `sudo bash packaging/linux/install-linux.sh` — see [ZORIN_LINUX_SETUP.md](ZORIN_LINUX_SETUP.md)
+- **Windows 11 (Service + autostart + Ollama):** `powershell -ExecutionPolicy Bypass -File packaging/windows/install-windows.ps1` — see [WINDOWS11_SETUP.md](WINDOWS11_SETUP.md)

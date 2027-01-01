@@ -76,15 +76,22 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
     // Strictly loopback 127.0.0.1 — 0% cloud telemetry.
     let endpoint = format!("127.0.0.1:{port}");
     let target = event.dst_domain.as_deref().unwrap_or(&event.dst_ip);
+    let owner_note = crate::windows_catalog::identify_ip_owner(&event.dst_ip)
+        .map(|o| format!(", owner: {o}"))
+        .unwrap_or_default();
     let prompt = format!(
-        "You are a local firewall advisor. Process '{}' wants to connect to {}:{} ({}). \
-         Risk: {:?}, reasons: {:?}. Reply in 2 short sentences and end with ALLOW or DENY.",
+        "You are a Windows/Linux firewall advisor. Process '{}' (exe: '{}') is connecting to {}:{} ({}{}). \
+         Catalog assessment: {:?} — reasons: {:?}. Consequence if denied: {}. \
+         In 2 short sentences explain what this process/destination is and whether it is needed, then end with ALLOW or DENY.",
         event.chain.via_label,
+        event.chain.leaf.exe_path,
         target,
         event.dst_port,
         event.protocol,
+        owner_note,
         event.risk.level,
-        event.risk.reasons
+        event.risk.reasons,
+        event.risk.if_denied
     );
 
     let stream = match tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(&endpoint)).await {

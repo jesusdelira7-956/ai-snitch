@@ -16,6 +16,7 @@ sc.exe stop AISnitchDaemon 2>$null
 sc.exe delete AISnitchDaemon 2>$null
 reg.exe delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v AISnitch /f 2>$null
 reg.exe delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v AISnitchDaemon /f 2>$null
+reg.exe delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v OllamaAdvisor /f 2>$null
 if (Test-Path $ShortcutPath) {
     Remove-Item -Force $ShortcutPath
 }

@@ -309,6 +309,112 @@ async fn set_autostart(enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn pick_config_file() -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(|| {
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true
+$dlg = New-Object System.Windows.Forms.OpenFileDialog
+$dlg.Title = 'Select AI Config or Agent File to Pin (SHA-256)'
+$dlg.Filter = 'AI Config & Agent Files (*.md;*.json;*.toml;*.yaml;*.yml)|*.md;*.json;*.toml;*.yaml;*.yml|All Files (*.*)|*.*'
+if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.FileName }
+$owner.Dispose()
+"#;
+            let out = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-STA", "-Command", script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| e.to_string())?;
+            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            return Ok(if path.is_empty() { None } else { Some(path) });
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let out = std::process::Command::new("zenity")
+                .args(["--file-selection", "--title=Select AI Config or Agent File to Pin"])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Ok(None);
+            }
+            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            Ok(if path.is_empty() { None } else { Some(path) })
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn pick_config_folder() -> Result<Option<(String, Vec<String>)>, String> {
+    tokio::task::spawn_blocking(|| {
+        let folder: Option<String> = {
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                let script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true
+$dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+$dlg.Description = 'Select a folder to scan and SHA-256 pin AI config/agent files'
+$dlg.ShowNewFolderButton = $false
+if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }
+$owner.Dispose()
+"#;
+                let out = std::process::Command::new("powershell.exe")
+                    .args(["-NoProfile", "-STA", "-Command", script])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .output()
+                    .map_err(|e| e.to_string())?;
+                let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if path.is_empty() { None } else { Some(path) }
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let out = std::process::Command::new("zenity")
+                    .args(["--file-selection", "--directory", "--title=Select Folder to Pin AI Configs"])
+                    .output()
+                    .map_err(|e| e.to_string())?;
+                if !out.status.success() {
+                    None
+                } else {
+                    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    if path.is_empty() { None } else { Some(path) }
+                }
+            }
+        };
+
+        let Some(folder_path) = folder else {
+            return Ok(None);
+        };
+
+        let root = std::path::PathBuf::from(&folder_path);
+        let subdirs = ["", ".gemini", ".gemini/antigravity", ".cursor", ".windsurf", ".claude", ".agents"];
+        let names = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "mcp_config.json", "mcp.json", "settings.json"];
+        let mut matched = Vec::new();
+        for sub in subdirs {
+            let dir = if sub.is_empty() { root.clone() } else { root.join(sub) };
+            for name in names {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    matched.push(candidate.to_string_lossy().to_string());
+                }
+            }
+        }
+        Ok(Some((folder_path, matched)))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn get_latest_prompt(state: tauri::State<'_, LatestPrompt>) -> Option<ConnectionEvent> {
     state.0.lock().unwrap().clone()
 }
@@ -468,6 +574,8 @@ pub fn run() {
             test_local_advisor,
             get_autostart,
             set_autostart,
+            pick_config_file,
+            pick_config_folder,
             get_latest_prompt,
             dismiss_prompt_window,
         ])

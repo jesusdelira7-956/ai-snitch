@@ -1,8 +1,17 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { AlertTriangle, CheckCircle2, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Moon,
+  ShieldAlert,
+  ShieldCheck,
+  Sun,
+  XCircle,
+} from "lucide-react";
 import type { ConnectionEvent, DecisionAction, LocalLlmAdvice, RuleScope } from "./types";
+import { useTheme } from "./useTheme";
 
 function formatProtocol(p: unknown): string {
   if (typeof p === "string") return p.toUpperCase();
@@ -14,6 +23,8 @@ function formatProtocol(p: unknown): string {
 }
 
 export default function PromptPopup() {
+  const { theme, toggleTheme } = useTheme();
+  const isLight = theme === "light";
   const [event, setEvent] = useState<ConnectionEvent | null>(null);
   const [scope, setScope] = useState<RuleScope>("forever");
   const [challengeOpen, setChallengeOpen] = useState(false);
@@ -86,7 +97,11 @@ export default function PromptPopup() {
 
   if (!event) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#090c10] p-6 text-slate-400">
+      <div
+        className={`lab-bg flex h-screen items-center justify-center p-6 ${
+          isLight ? "text-slate-600" : "text-slate-400"
+        }`}
+      >
         Waiting for connection prompt...
       </div>
     );
@@ -95,43 +110,81 @@ export default function PromptPopup() {
   const target = event.dst_domain ?? event.dst_ip;
   const riskBadge =
     event.risk.level === "caution"
-      ? "border-red-500/40 bg-red-500/15 text-red-300"
+      ? isLight
+        ? "border-red-500/45 bg-red-500/15 text-red-800"
+        : "border-red-500/40 bg-red-500/15 text-red-300"
       : event.risk.level === "review"
-      ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+      ? isLight
+        ? "border-amber-500/45 bg-amber-500/18 text-amber-900"
+        : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+      : isLight
+      ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-800"
       : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300";
 
   return (
-    <div className="lab-bg flex h-screen flex-col justify-between p-4 text-slate-100">
+    <div
+      className={`lab-bg flex h-screen flex-col justify-between p-4 ${
+        isLight ? "text-slate-900" : "text-slate-100"
+      }`}
+    >
       <div className="flex-1 space-y-2.5 overflow-y-auto pr-1">
-        <div className="flex items-center justify-between border-b border-sky-400/15 pb-2">
+        <div
+          className={`flex items-center justify-between border-b pb-2 ${
+            isLight ? "border-slate-300" : "border-sky-400/15"
+          }`}
+        >
           <div className="flex items-center gap-2">
             <img
               src="/jesse-logo.png"
               alt="Jesse In The Lab"
               className="h-6 w-6 rounded-full object-cover ring-1 ring-sky-400/45"
             />
-            <span className="text-xs font-semibold tracking-wider text-sky-200 uppercase">
+            <span
+              className={`text-xs font-semibold tracking-wider uppercase ${
+                isLight ? "text-sky-900" : "text-sky-200"
+              }`}
+            >
               AI-Snitch Connection Guard
             </span>
           </div>
-          <span className={`rounded border px-2 py-0.5 text-xs font-semibold uppercase ${riskBadge}`}>
-            {event.risk.level}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={toggleTheme}
+              title={isLight ? "Switch to Dark Mode" : "Switch to Light Mode"}
+              aria-label={isLight ? "Switch to Dark Mode" : "Switch to Light Mode"}
+              className="glass-btn rounded p-1"
+            >
+              {isLight ? (
+                <Moon className="h-3.5 w-3.5 text-sky-700" />
+              ) : (
+                <Sun className="h-3.5 w-3.5 text-amber-300" />
+              )}
+            </button>
+            <span className={`rounded border px-2 py-0.5 text-xs font-semibold uppercase ${riskBadge}`}>
+              {event.risk.level}
+            </span>
+          </div>
         </div>
 
         <div className="glass-card rounded-xl p-3">
           <div className="flex items-center justify-between">
-            <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-emerald-300">
+            <span
+              className={`rounded px-2 py-0.5 font-mono text-xs ${
+                isLight
+                  ? "border border-emerald-600/30 bg-emerald-500/15 text-emerald-900"
+                  : "bg-slate-800 text-emerald-300"
+              }`}
+            >
               {event.chain.via_label}
             </span>
-            <span className="font-mono text-xs text-slate-400">
+            <span className={`font-mono text-xs ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {formatProtocol(event.protocol)} :{event.dst_port}
             </span>
           </div>
-          <div className="mt-2 font-mono text-sm text-slate-100">
+          <div className={`mt-2 font-mono text-sm ${isLight ? "text-slate-900" : "text-slate-100"}`}>
             {target}:{event.dst_port}
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] text-slate-400">
+          <div className={`mt-1 truncate font-mono text-[11px] ${isLight ? "text-slate-600" : "text-slate-400"}`}>
             {event.chain.leaf.exe_path}
           </div>
           {event.taint_tags.length > 0 && (
@@ -148,20 +201,57 @@ export default function PromptPopup() {
           )}
         </div>
 
-        <div className="glass-card rounded-xl p-2.5 text-xs text-slate-300">
-          <span className="font-semibold text-slate-200">If Denied: </span>
+        {event.risk.reasons.length > 0 && (
+          <div className="glass-card rounded-xl p-2.5 text-xs space-y-1">
+            {event.risk.reasons.map((r, i) => {
+              const cls = r.startsWith("RECOMMENDED: ALLOW")
+                ? isLight
+                  ? "text-emerald-800 font-semibold"
+                  : "text-emerald-300 font-semibold"
+                : r.startsWith("RECOMMENDED: DENY") || r.startsWith("CAUTION:")
+                ? isLight
+                  ? "text-amber-900 font-semibold"
+                  : "text-amber-300 font-semibold"
+                : isLight
+                ? "text-slate-700"
+                : "text-slate-300";
+              return (
+                <div key={i} className={cls}>
+                  {r}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className={`glass-card rounded-xl p-2.5 text-xs ${isLight ? "text-slate-800" : "text-slate-300"}`}>
+          <span className={`font-semibold ${isLight ? "text-slate-900" : "text-slate-200"}`}>
+            If Denied:{" "}
+          </span>
           {event.risk.if_denied}
         </div>
 
         {(event.dns_finding?.is_suspicious || event.blocklist_hit) && (
           <div className="flex flex-wrap gap-1.5 text-[11px]">
             {event.dns_finding?.is_suspicious && (
-              <span className="rounded border border-red-500/40 bg-red-500/15 px-2 py-0.5 text-red-300">
+              <span
+                className={`rounded border px-2 py-0.5 ${
+                  isLight
+                    ? "border-red-500/45 bg-red-100 font-medium text-red-900"
+                    : "border-red-500/40 bg-red-500/15 text-red-300"
+                }`}
+              >
                 DNS TUNNEL: H={event.dns_finding.entropy.toFixed(2)}
               </span>
             )}
             {event.blocklist_hit && (
-              <span className="rounded border border-red-500/40 bg-red-500/15 px-2 py-0.5 text-red-300">
+              <span
+                className={`rounded border px-2 py-0.5 ${
+                  isLight
+                    ? "border-red-500/45 bg-red-100 font-medium text-red-900"
+                    : "border-red-500/40 bg-red-500/15 text-red-300"
+                }`}
+              >
                 BLOCKLIST: {event.blocklist_hit}
               </span>
             )}
@@ -170,7 +260,9 @@ export default function PromptPopup() {
 
         <div className="glass-card rounded-xl p-2.5 text-xs">
           <div className="flex items-center justify-between">
-            <span className="text-slate-400">Local LLM Advisor (127.0.0.1)</span>
+            <span className={isLight ? "text-slate-600" : "text-slate-400"}>
+              Local LLM Advisor (127.0.0.1)
+            </span>
             <button
               disabled={askingLlm}
               onClick={async () => {
@@ -188,29 +280,37 @@ export default function PromptPopup() {
                   setAskingLlm(false);
                 }
               }}
-              className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+              className="theme-control rounded border px-2 py-1 text-[11px] disabled:opacity-50"
             >
               {askingLlm ? "Querying..." : "Ask Local Advisor"}
             </button>
           </div>
           {advice && (
-            <p className="mt-1.5 text-[11px] text-slate-300">
+            <p className={`mt-1.5 text-[11px] ${isLight ? "text-slate-800" : "text-slate-300"}`}>
               {advice.summary}
             </p>
           )}
         </div>
 
-        {error && <div className="text-xs text-red-400">{error}</div>}
+        {error && <div className={`text-xs ${isLight ? "text-red-700" : "text-red-400"}`}>{error}</div>}
       </div>
 
-      <div className="space-y-2 border-t border-[#1e2736] pt-3">
+      <div className={`space-y-2 border-t pt-3 ${isLight ? "border-slate-300" : "border-[#1e2736]"}`}>
         {challengeOpen && (
-          <div className="rounded-lg border border-red-500/50 bg-red-950/40 p-2.5 text-xs text-red-200">
+          <div
+            className={`rounded-lg border p-2.5 text-xs ${
+              isLight
+                ? "border-red-400 bg-red-50 text-red-900"
+                : "border-red-500/50 bg-red-950/40 text-red-200"
+            }`}
+          >
             <div className="flex items-center gap-1.5 font-semibold">
-              <AlertTriangle className="h-4 w-4 text-red-400" />
+              <AlertTriangle className={`h-4 w-4 ${isLight ? "text-red-600" : "text-red-400"}`} />
               Are you sure?
             </div>
-            <p className="mt-1 text-red-300">{event.risk.challenge_reason}</p>
+            <p className={`mt-1 ${isLight ? "text-red-800" : "text-red-300"}`}>
+              {event.risk.challenge_reason}
+            </p>
             <div className="mt-2 flex gap-2">
               <button
                 onClick={() => commit("allow", true)}
@@ -220,14 +320,14 @@ export default function PromptPopup() {
               </button>
               <button
                 onClick={() => setChallengeOpen(false)}
-                className="rounded border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
+                className="theme-control rounded border px-2.5 py-1 text-xs"
               >
                 Cancel
               </button>
             </div>
           </div>
         )}
-        <label className="flex items-center gap-2 text-[11px] text-slate-300">
+        <label className={`flex items-center gap-2 text-[11px] ${isLight ? "text-slate-800" : "text-slate-300"}`}>
           <input
             type="checkbox"
             checked={wildcardHost}
@@ -239,7 +339,7 @@ export default function PromptPopup() {
         <select
           value={scope}
           onChange={(e) => setScope(e.target.value as RuleScope)}
-          className="rounded border border-[#1e2736] bg-[#11161f] px-2.5 py-1.5 text-xs text-slate-200"
+          className="theme-control rounded border px-2.5 py-1.5 text-xs"
         >
           <option value="once">Once</option>
           <option value="session">Session</option>

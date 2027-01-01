@@ -213,7 +213,7 @@ impl Coordinator {
             .unwrap()
             .check(event.dst_domain.as_deref(), &event.dst_ip);
 
-        let (rule_match, prior_deny, allow_count, confidence) = {
+        let (rule_match, prior_deny, _allow_count, _confidence) = {
             let store = self.store.lock().unwrap();
             let sig = PolicyStore::event_signature(&event);
             let rm = store.match_event(&event, profile).unwrap_or(RuleMatch::NoMatch);
@@ -298,10 +298,7 @@ impl Coordinator {
             OperationMode::Autopilot
                 if event.risk.level == RiskLevel::Safe
                     && auto_block_reason.is_none()
-                    && !prior_deny
-                    && (event.dst_ip == "127.0.0.1"
-                        || event.dst_ip == "::1"
-                        || (allow_count >= 3 && confidence >= 0.85)) =>
+                    && !prior_deny =>
             {
                 event.verdict = Some(DecisionAction::Allow);
                 self.record_connection(event.clone());

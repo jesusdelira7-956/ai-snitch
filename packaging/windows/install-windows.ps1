@@ -90,6 +90,27 @@ $RunKeyPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 $ShortcutPath = Join-Path $StartMenuDir "AI-Snitch.lnk"
 
+$OllamaExe = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
+if (Test-Path $OllamaExe) {
+    $UserDataDir = Join-Path $env:LOCALAPPDATA "AI-Snitch"
+    New-Item -ItemType Directory -Force -Path $UserDataDir | Out-Null
+    $OllamaVbs = Join-Path $UserDataDir "start-ollama-advisor.vbs"
+    $ollamaVbsContent = @"
+Set WshShell = CreateObject("WScript.Shell")
+Set ProcEnv = WshShell.Environment("PROCESS")
+If ProcEnv("OLLAMA_HOST") = "" Then
+    ProcEnv("OLLAMA_HOST") = "127.0.0.1:11434"
+End If
+Set Fso = CreateObject("Scripting.FileSystemObject")
+If ProcEnv("OLLAMA_MODELS") = "" And Fso.FolderExists("C:\AI_Models\ollama") Then
+    ProcEnv("OLLAMA_MODELS") = "C:\AI_Models\ollama"
+End If
+WshShell.Run """$OllamaExe"" serve", 0, False
+"@
+    Set-Content -Path $OllamaVbs -Value $ollamaVbsContent -Encoding ASCII
+    Set-ItemProperty -Path $RunKeyPath -Name "OllamaAdvisor" -Value "wscript.exe //B //Nologo `"$OllamaVbs`""
+}
+
 if (-not $UseUserScope) {
     Remove-ItemProperty -Path $RunKeyPath -Name "AISnitchDaemon" -ErrorAction SilentlyContinue
 
