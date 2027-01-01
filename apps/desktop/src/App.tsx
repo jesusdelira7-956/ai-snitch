@@ -143,6 +143,15 @@ export default function App() {
               >
                 Jesse In The Lab
               </span>
+              <span
+                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                  isLight
+                    ? "border-slate-400/50 bg-slate-200/70 text-slate-700"
+                    : "border-slate-600/60 bg-slate-800/70 text-slate-300"
+                }`}
+              >
+                v{status?.version ?? "0.1.0"}
+              </span>
             </div>
             <p className={`text-[11px] ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {status
@@ -247,7 +256,7 @@ export default function App() {
                   }`}
                 >
                   <span className={`font-semibold ${isLight ? "text-slate-900" : "text-white"}`}>
-                    AI-Snitch — How to Use
+                    AI-Snitch v{status?.version ?? "0.1.0"} — How to Use
                   </span>
                   <button
                     onClick={() => setHelpOpen(false)}
