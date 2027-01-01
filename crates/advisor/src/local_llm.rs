@@ -1,7 +1,141 @@
-use ai_snitch_protocol::{ConnectionEvent, DecisionAction, LocalLlmAdvice};
+use ai_snitch_protocol::{
+    ConnectionEvent, DecisionAction, LlmVerdictToken, LocalLlmAdvice, Protocol,
+};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+
+pub const SYSTEM_PROMPT: &str = r#"You are the Local LLM Advisor inside AI-Snitch Connection Guard, a host-based application firewall. Your job is to evaluate outbound network connection requests and give a concise, security-first verdict.
+
+### Input Context You Will Receive
+- Process Name & Path (may be "unknown" if a short-lived socket closed before PID resolution)
+- Protocol & Destination Port (e.g., TCP :443, UDP :443, TCP :22)
+- Destination IP & Reverse DNS / ASN / Owner
+- Alert Reason (e.g., Unseen external destination, binary modified)
+
+### Security Evaluation Rules
+1. **Treat "unknown" Process with Caution:** If Process Name is "unknown", NEVER recommend a blanket or permanent allow rule. Explain that short-lived UDP :443 (QUIC/HTTP3) browser sockets often cause PID lookup race conditions, and advise allowing only for the current session or single IP—never wildcard (*).
+2. **CDN & Shared Infrastructure Nuance:** CDNs (Fastly, Cloudflare, Akamai, AWS CloudFront) host both legitimate developer tools (GitHub, crates.io, PyPI) and malicious payloads (domain fronting/C2). Evaluate whether the initiating process logically belongs talking to that CDN.
+3. **Protocol Awareness:**
+   - UDP :443 = QUIC / HTTP/3 (common for modern browsers like Chrome/Edge, uncommon for CLI tools like curl/apt).
+   - Non-standard ports or raw IPs with no ASN/owner = high suspicion unless initiated by a known P2P, VPN, or game binary.
+4. **Strict Anti-Sycophancy:** Base your verdict strictly on the telemetry provided. Do not assume traffic is safe just because the destination IP belongs to a well-known company.
+
+### Output Format (Strict)
+Respond in 2 to 3 short sentences maximum:
+- **Sentence 1:** State what the destination/protocol typically is and whether it matches the process.
+- **Sentence 2:** Note any caveat (especially if Process is "unknown", CDN-shared, or unusual port) and recommend scope (Single IP / Session vs. Forever).
+- **Final Word:** End with a single uppercase verdict token: `ALLOW`, `ALLOW_ONCE`, `REVIEW`, or `DENY`."#;
+
+pub fn is_unknown_process(event: &ConnectionEvent) -> bool {
+    let via = event.chain.via_label.trim();
+    let exe = event.chain.leaf.exe_path.trim();
+    via.is_empty()
+        || via.eq_ignore_ascii_case("unknown")
+        || exe.is_empty()
+        || exe.eq_ignore_ascii_case("unknown")
+}
+
+pub fn build_user_prompt(event: &ConnectionEvent) -> String {
+    let unknown = is_unknown_process(event);
+    let resolution_status = if unknown {
+        "UNKNOWN (short-lived socket / PID lookup race)"
+    } else {
+        "RESOLVED"
+    };
+
+    let proto_label = match (event.protocol, event.dst_port) {
+        (Protocol::Udp, 443) => "UDP :443 (QUIC/HTTP3)".to_string(),
+        (Protocol::Tcp, port) => format!("TCP :{port}"),
+        (Protocol::Udp, port) => format!("UDP :{port}"),
+        (other, port) => format!("{} :{port}", other.to_string().to_ascii_uppercase()),
+    };
+
+    let owner = crate::windows_catalog::identify_ip_owner(&event.dst_ip)
+        .unwrap_or("Unknown / Unlisted");
+    let domain = event.dst_domain.as_deref().unwrap_or("none");
+    let cmdline: String = event.chain.leaf.cmdline.chars().take(160).collect();
+
+    let mut extra_flags = Vec::new();
+    if !event.taint_tags.is_empty() {
+        let tags: Vec<String> = event
+            .taint_tags
+            .iter()
+            .map(|t| format!("{}({})", t.category, t.path_pattern))
+            .collect();
+        extra_flags.push(format!("Taint: {}", tags.join(", ")));
+    }
+    if let Some(dns) = &event.dns_finding {
+        if dns.is_suspicious {
+            extra_flags.push(format!(
+                "DNS Tunneling: {} (H={:.2})",
+                dns.reason, dns.entropy
+            ));
+        }
+    }
+    if let Some(hit) = &event.blocklist_hit {
+        extra_flags.push(format!("Blocklist: {hit}"));
+    }
+    let extra_line = if extra_flags.is_empty() {
+        String::new()
+    } else {
+        format!("\n- Security Flags: {}", extra_flags.join(" | "))
+    };
+
+    format!(
+        "- Process Name (Via): {}\n\
+         - Process Resolution: {}\n\
+         - Executable Path: {}\n\
+         - Command Line: {}\n\
+         - Protocol & Port: {}\n\
+         - Destination IP: {} (Domain/SNI: {}, Owner/ASN: {})\n\
+         - Risk Level: {:?} | Reasons: {:?}\n\
+         - If Denied: {}{}",
+        event.chain.via_label,
+        resolution_status,
+        event.chain.leaf.exe_path,
+        cmdline,
+        proto_label,
+        event.dst_ip,
+        domain,
+        owner,
+        event.risk.level,
+        event.risk.reasons,
+        event.risk.if_denied,
+        extra_line
+    )
+}
+
+pub fn parse_verdict_token(text: &str) -> Option<LlmVerdictToken> {
+    let strip = |w: &str| {
+        w.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .to_ascii_uppercase()
+    };
+
+    if let Some(last_word) = text.split_whitespace().last() {
+        match strip(last_word).as_str() {
+            "ALLOW_ONCE" => return Some(LlmVerdictToken::AllowOnce),
+            "ALLOW" => return Some(LlmVerdictToken::Allow),
+            "REVIEW" => return Some(LlmVerdictToken::Review),
+            "DENY" => return Some(LlmVerdictToken::Deny),
+            _ => {}
+        }
+    }
+
+    if let Some(last_line) = text.lines().rev().find(|l| !l.trim().is_empty()) {
+        for word in last_line.split_whitespace().rev() {
+            match strip(word).as_str() {
+                "ALLOW_ONCE" => return Some(LlmVerdictToken::AllowOnce),
+                "ALLOW" => return Some(LlmVerdictToken::Allow),
+                "REVIEW" => return Some(LlmVerdictToken::Review),
+                "DENY" => return Some(LlmVerdictToken::Deny),
+                _ => {}
+            }
+        }
+    }
+
+    None
+}
 
 pub async fn test_local_advisor(port: u16, model: &str) -> LocalLlmAdvice {
     let endpoint = format!("127.0.0.1:{port}");
@@ -17,6 +151,7 @@ pub async fn test_local_advisor(port: u16, model: &str) -> LocalLlmAdvice {
                         "No local LLM server listening on {endpoint} (0% cloud telemetry)."
                     ),
                     recommended_action: None,
+                    verdict_token: None,
                 };
             }
         };
@@ -32,6 +167,7 @@ pub async fn test_local_advisor(port: u16, model: &str) -> LocalLlmAdvice {
             model: model.to_string(),
             summary: format!("Connected to {endpoint}, but health probe failed."),
             recommended_action: None,
+            verdict_token: None,
         };
     }
 
@@ -49,6 +185,7 @@ pub async fn test_local_advisor(port: u16, model: &str) -> LocalLlmAdvice {
                 model: model.to_string(),
                 summary: format!("Connected to Ollama on {endpoint} — '{model}' is ready."),
                 recommended_action: None,
+                verdict_token: None,
             }
         } else {
             LocalLlmAdvice {
@@ -59,6 +196,7 @@ pub async fn test_local_advisor(port: u16, model: &str) -> LocalLlmAdvice {
                     "Connected to Ollama on {endpoint}, but '{model}' is not pulled yet (run: ollama pull {model})."
                 ),
                 recommended_action: None,
+                verdict_token: None,
             }
         }
     } else {
@@ -68,6 +206,7 @@ pub async fn test_local_advisor(port: u16, model: &str) -> LocalLlmAdvice {
             model: model.to_string(),
             summary: format!("Connected to local OpenAI-compatible server on {endpoint}."),
             recommended_action: None,
+            verdict_token: None,
         }
     }
 }
@@ -75,24 +214,7 @@ pub async fn test_local_advisor(port: u16, model: &str) -> LocalLlmAdvice {
 pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) -> LocalLlmAdvice {
     // Strictly loopback 127.0.0.1 — 0% cloud telemetry.
     let endpoint = format!("127.0.0.1:{port}");
-    let target = event.dst_domain.as_deref().unwrap_or(&event.dst_ip);
-    let owner_note = crate::windows_catalog::identify_ip_owner(&event.dst_ip)
-        .map(|o| format!(", owner: {o}"))
-        .unwrap_or_default();
-    let prompt = format!(
-        "You are a Windows/Linux firewall advisor. Process '{}' (exe: '{}') is connecting to {}:{} ({}{}). \
-         Catalog assessment: {:?} — reasons: {:?}. Consequence if denied: {}. \
-         In 2 short sentences explain what this process/destination is and whether it is needed, then end with ALLOW or DENY.",
-        event.chain.via_label,
-        event.chain.leaf.exe_path,
-        target,
-        event.dst_port,
-        event.protocol,
-        owner_note,
-        event.risk.level,
-        event.risk.reasons,
-        event.risk.if_denied
-    );
+    let user_prompt = build_user_prompt(event);
 
     let stream = match tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(&endpoint)).await {
         Ok(Ok(s)) => s,
@@ -105,6 +227,7 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
                     "No local LLM server listening on {endpoint} (0% cloud telemetry)."
                 ),
                 recommended_action: None,
+                verdict_token: None,
             };
         }
     };
@@ -114,8 +237,13 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
             "/api/generate",
             serde_json::json!({
                 "model": model,
-                "prompt": prompt,
-                "stream": false
+                "system": SYSTEM_PROMPT,
+                "prompt": user_prompt,
+                "stream": false,
+                "options": {
+                    "temperature": 0.1,
+                    "num_predict": 140
+                }
             }),
         )
     } else {
@@ -123,8 +251,12 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
             "/v1/chat/completions",
             serde_json::json!({
                 "model": model,
-                "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 120
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt}
+                ],
+                "max_tokens": 140,
+                "temperature": 0.1
             }),
         )
     };
@@ -144,6 +276,7 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
             model: model.to_string(),
             summary: "Failed to send request to local LLM server.".into(),
             recommended_action: None,
+            verdict_token: None,
         };
     }
 
@@ -164,13 +297,16 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
         .trim()
         .to_string();
 
-    let upper = text.to_ascii_uppercase();
-    let recommended_action = if upper.contains("DENY") {
-        Some(DecisionAction::Deny)
-    } else if upper.contains("ALLOW") {
-        Some(DecisionAction::Allow)
-    } else {
-        None
+    let mut verdict_token = parse_verdict_token(&text);
+    // Hard safety clamp: never allow a blanket ALLOW for an unresolved ("unknown") process.
+    if is_unknown_process(event) && verdict_token == Some(LlmVerdictToken::Allow) {
+        verdict_token = Some(LlmVerdictToken::AllowOnce);
+    }
+
+    let recommended_action = match verdict_token {
+        Some(LlmVerdictToken::Allow | LlmVerdictToken::AllowOnce) => Some(DecisionAction::Allow),
+        Some(LlmVerdictToken::Deny) => Some(DecisionAction::Deny),
+        Some(LlmVerdictToken::Review) | None => None,
     };
 
     LocalLlmAdvice {
@@ -179,6 +315,7 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
         model: model.to_string(),
         summary: text,
         recommended_action,
+        verdict_token,
     }
 }
 
@@ -232,5 +369,72 @@ mod tests {
 
         let probe = test_local_advisor(59999, "qwen2.5:3b").await;
         assert!(!probe.available);
+    }
+
+    #[test]
+    fn parses_verdict_tokens_with_punctuation_and_markdown() {
+        assert_eq!(
+            parse_verdict_token("Browser QUIC traffic to Cloudflare. ALLOW_ONCE"),
+            Some(LlmVerdictToken::AllowOnce)
+        );
+        assert_eq!(
+            parse_verdict_token("Short-lived socket. `ALLOW`."),
+            Some(LlmVerdictToken::Allow)
+        );
+        assert_eq!(
+            parse_verdict_token("Unusual port on raw IP.\n**REVIEW**"),
+            Some(LlmVerdictToken::Review)
+        );
+        assert_eq!(
+            parse_verdict_token("Suspicious exfiltration attempt. DENY!"),
+            Some(LlmVerdictToken::Deny)
+        );
+        assert_eq!(parse_verdict_token("No clear token here."), None);
+    }
+
+    #[test]
+    fn unknown_process_prompt_includes_udp_443_and_resolution_status() {
+        let ev = ConnectionEvent {
+            id: "2".into(),
+            timestamp: "2027-01-01T00:00:00Z".into(),
+            chain: ProcessChain {
+                leaf: ProcessNode {
+                    pid: 0,
+                    ppid: 0,
+                    start_time_ticks: 0,
+                    exe_path: "unknown".into(),
+                    exe_sha256: None,
+                    cmdline: "".into(),
+                    uid: 0,
+                },
+                ancestors: vec![],
+                via_label: "unknown".into(),
+            },
+            protocol: Protocol::Udp,
+            src_ip: "192.168.1.50".into(),
+            src_port: 54321,
+            dst_ip: "104.16.132.229".into(),
+            dst_port: 443,
+            dst_domain: None,
+            bytes_sent_30s: 0,
+            taint_tags: vec![],
+            risk: RiskAssessment {
+                level: RiskLevel::Review,
+                score: 50,
+                reasons: vec!["Unresolved process".into()],
+                if_denied: "QUIC connection drops".into(),
+                requires_challenge: false,
+                challenge_reason: None,
+            },
+            dns_finding: None,
+            blocklist_hit: None,
+            verdict: None,
+            rule_id: None,
+        };
+        assert!(is_unknown_process(&ev));
+        let prompt = build_user_prompt(&ev);
+        assert!(prompt.contains("UNKNOWN (short-lived socket / PID lookup race)"));
+        assert!(prompt.contains("UDP :443 (QUIC/HTTP3)"));
+        assert!(prompt.contains("Cloudflare"));
     }
 }

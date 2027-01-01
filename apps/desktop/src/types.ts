@@ -72,12 +72,15 @@ export interface ConfigPinRecord {
   findings: { rule: string; severity: string; snippet: string }[];
 }
 
+export type LlmVerdictToken = "ALLOW" | "ALLOW_ONCE" | "REVIEW" | "DENY";
+
 export interface LocalLlmAdvice {
   available: boolean;
   endpoint: string;
   model: string;
   summary: string;
   recommended_action?: DecisionAction | null;
+  verdict_token?: LlmVerdictToken | null;
 }
 
 export interface RuleRecord {

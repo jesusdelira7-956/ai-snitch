@@ -10,7 +10,13 @@ import {
   Sun,
   XCircle,
 } from "lucide-react";
-import type { ConnectionEvent, DecisionAction, LocalLlmAdvice, RuleScope } from "./types";
+import type {
+  ConnectionEvent,
+  DecisionAction,
+  LlmVerdictToken,
+  LocalLlmAdvice,
+  RuleScope,
+} from "./types";
 import { useTheme } from "./useTheme";
 
 function formatProtocol(p: unknown): string {
@@ -20,6 +26,23 @@ function formatProtocol(p: unknown): string {
     return num === 2 ? "IGMP" : `PROTO-${num}`;
   }
   return "NET";
+}
+
+function isUnknownProcess(ev: ConnectionEvent | null): boolean {
+  if (!ev) return false;
+  const via = ev.chain.via_label.trim().toLowerCase();
+  const exe = ev.chain.leaf.exe_path.trim().toLowerCase();
+  return !via || via === "unknown" || !exe || exe === "unknown";
+}
+
+function parseClientVerdictToken(advice: LocalLlmAdvice | null): LlmVerdictToken | null {
+  if (!advice) return null;
+  if (advice.verdict_token) return advice.verdict_token;
+  const match = advice.summary
+    .trim()
+    .toUpperCase()
+    .match(/\b(ALLOW_ONCE|ALLOW|REVIEW|DENY)\b[^A-Z0-9_]*$/);
+  return (match?.[1] as LlmVerdictToken | undefined) ?? null;
 }
 
 export default function PromptPopup() {
@@ -33,12 +56,25 @@ export default function PromptPopup() {
   const [askingLlm, setAskingLlm] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function applyPromptDefaults(ev: ConnectionEvent) {
+    if (isUnknownProcess(ev)) {
+      setWildcardHost(false);
+      setScope("session");
+    } else if (ev.risk.level === "caution") {
+      setWildcardHost(false);
+      setScope("once");
+    } else {
+      setWildcardHost(true);
+      setScope("forever");
+    }
+  }
+
   useEffect(() => {
     invoke<ConnectionEvent | null>("get_latest_prompt")
       .then((latest) => {
         if (latest) {
           setEvent(latest);
-          setWildcardHost(latest.risk.level !== "caution");
+          applyPromptDefaults(latest);
         }
       })
       .catch(() => {});
@@ -49,7 +85,7 @@ export default function PromptPopup() {
         if (ev.payload.type === "pending_prompt") {
           setEvent((prev) => {
             if (prev) return prev;
-            setWildcardHost(ev.payload.payload.risk.level !== "caution");
+            applyPromptDefaults(ev.payload.payload);
             setChallengeOpen(false);
             setAdvice(null);
             setError(null);
@@ -70,12 +106,13 @@ export default function PromptPopup() {
       return;
     }
     try {
+      const effectiveWildcard = isUnknownProcess(event) ? false : wildcardHost;
       await invoke("submit_decision", {
         eventId: event.id,
         action,
         scope,
         challengeConfirmed,
-        wildcardHost,
+        wildcardHost: effectiveWildcard,
       });
       setEvent(null);
       setAdvice(null);
@@ -106,6 +143,27 @@ export default function PromptPopup() {
       </div>
     );
   }
+
+  const unknownProc = isUnknownProcess(event);
+  const verdictToken = parseClientVerdictToken(advice);
+  const advisorBorderClass =
+    verdictToken === "ALLOW"
+      ? "border-emerald-500/60"
+      : verdictToken === "ALLOW_ONCE"
+      ? "border-sky-500/60"
+      : verdictToken === "REVIEW"
+      ? "border-amber-500/65"
+      : verdictToken === "DENY"
+      ? "border-red-500/65"
+      : "";
+  const verdictBadgeClass =
+    verdictToken === "ALLOW"
+      ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-400"
+      : verdictToken === "ALLOW_ONCE"
+      ? "border-sky-500/45 bg-sky-500/15 text-sky-400"
+      : verdictToken === "REVIEW"
+      ? "border-amber-500/45 bg-amber-500/15 text-amber-400"
+      : "border-red-500/45 bg-red-500/15 text-red-400";
 
   const target = event.dst_domain ?? event.dst_ip;
   const riskBadge =
@@ -258,11 +316,18 @@ export default function PromptPopup() {
           </div>
         )}
 
-        <div className="glass-card rounded-xl p-2.5 text-xs">
-          <div className="flex items-center justify-between">
-            <span className={isLight ? "text-slate-600" : "text-slate-400"}>
-              Local LLM Advisor (127.0.0.1)
-            </span>
+        <div className={`glass-card rounded-xl p-2.5 text-xs border ${advisorBorderClass}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className={isLight ? "text-slate-600" : "text-slate-400"}>
+                Local LLM Advisor (127.0.0.1)
+              </span>
+              {verdictToken && (
+                <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${verdictBadgeClass}`}>
+                  {verdictToken}
+                </span>
+              )}
+            </div>
             <button
               disabled={askingLlm}
               onClick={async () => {
@@ -274,6 +339,14 @@ export default function PromptPopup() {
                     model: null,
                   });
                   setAdvice(res);
+                  const tok = parseClientVerdictToken(res);
+                  if (tok === "ALLOW_ONCE") {
+                    setWildcardHost(false);
+                    setScope((prev) => (prev === "forever" ? "once" : prev));
+                  } else if (tok === "REVIEW" || tok === "DENY") {
+                    setWildcardHost(false);
+                    setScope((prev) => (prev === "forever" ? "session" : prev));
+                  }
                 } catch (e) {
                   setError(String(e));
                 } finally {
@@ -327,13 +400,26 @@ export default function PromptPopup() {
             </div>
           </div>
         )}
-        <label className={`flex items-center gap-2 text-[11px] ${isLight ? "text-slate-800" : "text-slate-300"}`}>
+        <label
+          className={`flex items-center gap-2 text-[11px] ${
+            unknownProc
+              ? isLight
+                ? "text-amber-800"
+                : "text-amber-300"
+              : isLight
+              ? "text-slate-800"
+              : "text-slate-300"
+          }`}
+        >
           <input
             type="checkbox"
-            checked={wildcardHost}
+            disabled={unknownProc}
+            checked={unknownProc ? false : wildcardHost}
             onChange={(e) => setWildcardHost(e.target.checked)}
           />
-          Apply to all IPs/hosts (*) for this process
+          {unknownProc
+            ? "Apply to all IPs/hosts (*) disabled for unknown process — single IP only"
+            : "Apply to all IPs/hosts (*) for this process"}
         </label>
         <div className="flex items-center justify-between">
         <select

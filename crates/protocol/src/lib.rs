@@ -162,6 +162,15 @@ pub struct ConfigPinRecord {
     pub findings: Vec<InjectionFinding>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum LlmVerdictToken {
+    Allow,
+    AllowOnce,
+    Review,
+    Deny,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LocalLlmAdvice {
     pub available: bool,
@@ -169,6 +178,8 @@ pub struct LocalLlmAdvice {
     pub model: String,
     pub summary: String,
     pub recommended_action: Option<DecisionAction>,
+    #[serde(default)]
+    pub verdict_token: Option<LlmVerdictToken>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
