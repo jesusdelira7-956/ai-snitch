@@ -47,6 +47,11 @@ pub fn tcp_sendmsg(_ctx: ProbeContext) -> u32 {
     0
 }
 
+#[kprobe]
+pub fn udp_sendmsg(_ctx: ProbeContext) -> u32 {
+    0
+}
+
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
     unsafe { core::hint::unreachable_unchecked() }

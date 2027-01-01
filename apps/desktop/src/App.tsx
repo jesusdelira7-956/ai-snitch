@@ -626,7 +626,19 @@ export default function App() {
                     className={isLight ? "hover:bg-sky-500/10" : "hover:bg-slate-800/40"}
                   >
                     <td className={`px-3 py-2 font-mono ${isLight ? "text-slate-900" : ""}`}>
-                      {r.via_label}
+                      <span>{r.via_label}</span>
+                      {r.exe_sha256 && (
+                        <span
+                          title={`Pinned binary SHA-256: ${r.exe_sha256}`}
+                          className={`ml-2 rounded border px-1 py-0.5 text-[10px] font-semibold ${
+                            isLight
+                              ? "border-sky-500/40 bg-sky-500/12 text-sky-900"
+                              : "border-sky-500/35 bg-sky-500/15 text-sky-300"
+                          }`}
+                        >
+                          SHA-256
+                        </span>
+                      )}
                     </td>
                     <td className={`px-3 py-2 font-mono ${isLight ? "text-slate-700" : ""}`}>
                       {r.dst_host}

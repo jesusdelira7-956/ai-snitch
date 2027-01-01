@@ -89,6 +89,7 @@ export interface RuleRecord {
   updated_at: string;
   profile: NetworkProfile;
   exe_path: string;
+  exe_sha256?: string | null;
   via_label: string;
   dst_host: string;
   dst_port?: number | null;

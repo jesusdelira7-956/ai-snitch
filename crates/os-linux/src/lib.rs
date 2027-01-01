@@ -6,3 +6,5 @@ pub mod nfqueue;
 pub mod nftables;
 pub mod procfs;
 pub mod simulator;
+#[cfg(target_os = "linux")]
+pub mod sock_diag;

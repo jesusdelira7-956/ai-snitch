@@ -97,6 +97,7 @@ pub fn spawn_windows_live_loop(
     std::thread::spawn(move || {
         info!("Windows 11 live TCP connection monitor active (iphlpapi + Toolhelp32)");
         let self_pid = std::process::id();
+        let hash_cache = ai_snitch_os_windows::hash_cache::ExeHashCache::new();
         let mut seen_flows: HashMap<(u32, u16, u32, u16), Instant> = HashMap::new();
         let mut is_initial_snapshot = true;
 
@@ -135,7 +136,7 @@ pub fn spawn_windows_live_loop(
                 }
                 seen_flows.insert(flow_key, now);
 
-                let chain = build_chain(&coord, &proc_map, row.dw_owning_pid);
+                let chain = build_chain(&coord, &proc_map, &hash_cache, row.dw_owning_pid);
                 let event = ConnectionEvent {
                     id: Uuid::new_v4().to_string(),
                     timestamp: Utc::now().to_rfc3339(),
@@ -274,6 +275,7 @@ fn query_process_image_path(pid: u32) -> Option<String> {
 fn build_chain(
     coord: &Coordinator,
     proc_map: &HashMap<u32, (u32, String)>,
+    hash_cache: &ai_snitch_os_windows::hash_cache::ExeHashCache,
     leaf_pid: u32,
 ) -> ProcessChain {
     let mut tree = coord.process_tree.lock().unwrap();
@@ -283,12 +285,13 @@ fn build_chain(
     while pid > 4 && depth < 10 {
         if let Some((ppid, name)) = proc_map.get(&pid) {
             let exe_path = query_process_image_path(pid).unwrap_or_else(|| name.clone());
+            let exe_sha256 = hash_cache.sha256_cached(&exe_path);
             tree.upsert(ProcessNode {
                 pid,
                 ppid: *ppid,
                 start_time_ticks: 0,
                 exe_path,
-                exe_sha256: None,
+                exe_sha256,
                 cmdline: name.clone(),
                 uid: 0,
             });

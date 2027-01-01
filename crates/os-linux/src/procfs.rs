@@ -110,20 +110,29 @@ impl ProcessInspector for ProcfsInspector {
         &self,
         protocol: Protocol,
         src_port: u16,
-        _dst_ip: &str,
+        dst_ip: &str,
         dst_port: u16,
     ) -> Option<u32> {
-        let paths: &[&str] = match protocol {
-            Protocol::Tcp => &["/proc/net/tcp", "/proc/net/tcp6"],
-            Protocol::Udp => &["/proc/net/udp", "/proc/net/udp6"],
-            _ => return None,
-        };
+        #[cfg(target_os = "linux")]
+        let mut target_inode: Option<String> =
+            crate::sock_diag::find_socket_inode(protocol, src_port, dst_ip, dst_port);
+        #[cfg(not(target_os = "linux"))]
         let mut target_inode: Option<String> = None;
-        for path in paths {
-            if let Ok(table) = fs::read_to_string(path) {
-                if let Some(inode) = find_inode_in_proc_net(&table, protocol, src_port, dst_port) {
-                    target_inode = Some(inode);
-                    break;
+
+        if target_inode.is_none() {
+            let paths: &[&str] = match protocol {
+                Protocol::Tcp => &["/proc/net/tcp", "/proc/net/tcp6"],
+                Protocol::Udp => &["/proc/net/udp", "/proc/net/udp6"],
+                _ => return None,
+            };
+            for path in paths {
+                if let Ok(table) = fs::read_to_string(path) {
+                    if let Some(inode) =
+                        find_inode_in_proc_net(&table, protocol, src_port, dst_port)
+                    {
+                        target_inode = Some(inode);
+                        break;
+                    }
                 }
             }
         }
