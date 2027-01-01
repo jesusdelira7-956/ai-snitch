@@ -22,10 +22,7 @@ pub const SYSTEM_PROMPT: &str = r#"You are the Local LLM Advisor inside AI-Snitc
 4. **Strict Anti-Sycophancy:** Base your verdict strictly on the telemetry provided. Do not assume traffic is safe just because the destination IP belongs to a well-known company.
 
 ### Output Format (Strict)
-Respond in 2 to 3 short sentences maximum:
-- **Sentence 1:** State what the destination/protocol typically is and whether it matches the process.
-- **Sentence 2:** Note any caveat (especially if Process is "unknown", CDN-shared, or unusual port) and recommend scope (Single IP / Session vs. Forever).
-- **Final Word:** End with a single uppercase verdict token: `ALLOW`, `ALLOW_ONCE`, `REVIEW`, or `DENY`."#;
+Write 2 short, plain-prose sentences without labels or bullet points: first state what the destination and protocol represent and whether they match the initiating binary, then state any security caveat and recommended rule scope. End your response with a single uppercase token on the final line: ALLOW, ALLOW_ONCE, REVIEW, or DENY."#;
 
 pub fn is_unknown_process(event: &ConnectionEvent) -> bool {
     let via = event.chain.via_label.trim();
@@ -135,6 +132,47 @@ pub fn parse_verdict_token(text: &str) -> Option<LlmVerdictToken> {
     }
 
     None
+}
+
+/// Strips leaked prompt-formatting labels and trailing verdict tokens from local LLM output.
+pub fn clean_advisor_summary(text: &str) -> String {
+    let mut cleaned = text.trim().to_string();
+    for label in ["Sentence 1:", "Sentence 2:", "Sentence 3:"] {
+        let lower_label = label.to_ascii_lowercase();
+        loop {
+            let lower = cleaned.to_ascii_lowercase();
+            let Some(idx) = lower.find(&lower_label) else {
+                break;
+            };
+            cleaned.replace_range(idx..idx + label.len(), " ");
+        }
+    }
+
+    for marker in ["final word:", "verdict:", "recommendation:"] {
+        let lower = cleaned.to_ascii_lowercase();
+        if let Some(idx) = lower.rfind(marker) {
+            cleaned.truncate(idx);
+        }
+    }
+
+    let mut tokens: Vec<&str> = cleaned.split_whitespace().collect();
+    while let Some(last) = tokens.last() {
+        let norm = last
+            .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .to_ascii_uppercase();
+        if matches!(norm.as_str(), "ALLOW" | "ALLOW_ONCE" | "REVIEW" | "DENY") {
+            tokens.pop();
+        } else {
+            break;
+        }
+    }
+
+    let out = tokens.join(" ").trim().to_string();
+    if out.is_empty() {
+        text.trim().to_string()
+    } else {
+        out
+    }
 }
 
 pub async fn test_local_advisor(port: u16, model: &str) -> LocalLlmAdvice {
@@ -302,6 +340,7 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
     if is_unknown_process(event) && verdict_token == Some(LlmVerdictToken::Allow) {
         verdict_token = Some(LlmVerdictToken::AllowOnce);
     }
+    let summary = clean_advisor_summary(&text);
 
     let recommended_action = match verdict_token {
         Some(LlmVerdictToken::Allow | LlmVerdictToken::AllowOnce) => Some(DecisionAction::Allow),
@@ -313,7 +352,7 @@ pub async fn ask_local_advisor(event: &ConnectionEvent, port: u16, model: &str) 
         available: true,
         endpoint: format!("http://{endpoint}"),
         model: model.to_string(),
-        summary: text,
+        summary,
         recommended_action,
         verdict_token,
     }
@@ -436,5 +475,16 @@ mod tests {
         assert!(prompt.contains("UNKNOWN (short-lived socket / PID lookup race)"));
         assert!(prompt.contains("UDP :443 (QUIC/HTTP3)"));
         assert!(prompt.contains("Cloudflare"));
+    }
+
+    #[test]
+    fn strips_leaked_prompt_labels_and_trailing_verdict_tokens() {
+        let leaked = "Sentence 1: TCP :80 typically indicates a web server connection. Sentence 2: The destination IP is Canonical. Recommendation: ALLOW. Final Word: ALLOW";
+        assert_eq!(parse_verdict_token(leaked), Some(LlmVerdictToken::Allow));
+        let cleaned = clean_advisor_summary(leaked);
+        assert_eq!(
+            cleaned,
+            "TCP :80 typically indicates a web server connection. The destination IP is Canonical."
+        );
     }
 }

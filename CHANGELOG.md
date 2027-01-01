@@ -2,6 +2,11 @@
 
 All notable changes to **AI-Snitch** (Jesse In The Lab) are documented here.
 
+## [0.2.1] - 2027-01-01
+### Fixed
+- **Canonical / Ubuntu & Distro Mirror IP Enrichment (`crates/advisor/src/windows_catalog.rs`):** Added Canonical (`91.189.88.0/21`, `185.125.188.0/22`, AS41231), Fastly (`199.232.0.0/16`), and Debian official mirror IP blocks, plus `EssentialAllow` recognition for verified APT/PackageKit binaries (`/usr/lib/apt/methods/*`, `/usr/libexec/packagekitd`).
+- **Local LLM Prompt Leakage (`crates/advisor/src/local_llm.rs`):** Updated `SYSTEM_PROMPT` to forbid echoing `Sentence 1:` / `Final Word:` labels and added `clean_advisor_summary()` to strip leaked formatting labels and trailing verdict tokens before rendering in Connection Guard.
+
 ## [0.2.0] - 2027-01-01
 ### Added
 - **Linux `NETLINK_SOCK_DIAG` Fast-Path (`crates/os-linux/src/sock_diag.rs`):** Queries kernel socket diagnostics directly before falling back to `/proc/net/*`, reducing PID lookup race conditions on short-lived TCP/UDP sockets (including UDP `:443` QUIC).

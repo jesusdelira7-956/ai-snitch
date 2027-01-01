@@ -16,8 +16,34 @@ pub struct WinProcessIntel {
 }
 
 pub fn identify_ip_owner(ip: &str) -> Option<&'static str> {
-    let Ok(IpAddr::V4(v4)) = ip.parse::<IpAddr>() else {
+    let Ok(addr) = ip.parse::<IpAddr>() else {
         return None;
+    };
+    let v4 = match addr {
+        IpAddr::V4(v4) => v4,
+        IpAddr::V6(v6) => {
+            let seg = v6.segments();
+            if (seg[0] == 0x2001 && seg[1] == 0x067c && (seg[2] == 0x1360 || seg[2] == 0x1560))
+                || (seg[0] == 0x2620 && seg[1] == 0x002d && seg[2] == 0x4000)
+            {
+                return Some("Canonical Group Limited (Ubuntu / Zorin OS APT Archive, AS41231)");
+            }
+            if seg[0] == 0x2001 && seg[1] == 0x067c && seg[2] == 0x2564 {
+                return Some("Debian Official Package Mirror");
+            }
+            if (seg[0] == 0x2610 && seg[1] == 0x0028 && seg[2] == 0x3090)
+                || (seg[0] == 0x2604 && seg[1] == 0x1580 && seg[2] == 0xfe00)
+            {
+                return Some("Fedora / Red Hat Infrastructure (AS22625)");
+            }
+            if seg == [0x2a01, 0x04f9, 0xc010, 0x6b1f, 0, 0, 0, 1] {
+                return Some("Arch Linux (pkgbuild.com / Hetzner AS24940)");
+            }
+            if seg[0] == 0x2a04 && seg[1] == 0x4e42 {
+                return Some("Fastly CDN (crates.io / PyPI / Debian / Flathub)");
+            }
+            return None;
+        }
     };
     let [a, b, c, d] = v4.octets();
     if (a == 8 && b == 8 && ((c == 8 && d == 8) || (c == 4 && d == 4)))
@@ -49,8 +75,24 @@ pub fn identify_ip_owner(ip: &str) -> Option<&'static str> {
     {
         return Some("Cloudflare, Inc. (CDN / DNS)");
     }
-    if a == 151 && b == 101 {
-        return Some("Fastly CDN (crates.io / PyPI)");
+    if (a == 151 && b == 101) || (a == 199 && b == 232) {
+        return Some("Fastly CDN (crates.io / PyPI / Debian / Flathub)");
+    }
+    if (a == 91 && b == 189 && (88..=95).contains(&c))
+        || (a == 185 && b == 125 && (188..=191).contains(&c))
+    {
+        return Some("Canonical Group Limited (Ubuntu / Zorin OS APT Archive, AS41231)");
+    }
+    if (a == 128 && b == 31) || (a == 130 && b == 89 && c == 148) {
+        return Some("Debian Official Package Mirror");
+    }
+    if (a == 209 && b == 132 && (176..=191).contains(&c))
+        || (a == 38 && b == 145 && (60..=63).contains(&c))
+    {
+        return Some("Fedora / Red Hat Infrastructure (AS22625)");
+    }
+    if a == 95 && b == 217 && c == 163 && d == 246 {
+        return Some("Arch Linux (pkgbuild.com / Hetzner AS24940)");
     }
     None
 }
@@ -125,6 +167,20 @@ pub fn classify_windows_process(
                 role: "Linux NetworkManager Connectivity Check",
                 recommendation: "RECOMMENDED: ALLOW (Core Linux OS Service)",
                 if_denied: "May mark Wi-Fi/Ethernet as limited connectivity.",
+            });
+        }
+
+        if path_lower.starts_with("/usr/lib/apt/methods/")
+            || matches!(
+                path_lower.as_str(),
+                "/usr/libexec/packagekitd" | "/usr/bin/apt" | "/usr/bin/apt-get"
+            )
+        {
+            return Some(WinProcessIntel {
+                tier: WinPolicyTier::EssentialAllow,
+                role: "Ubuntu / Zorin OS APT Package Manager",
+                recommendation: "RECOMMENDED: ALLOW (Official OS Package Updates)",
+                if_denied: "Blocks APT / Software Updater from fetching Ubuntu/Zorin OS package metadata and security updates.",
             });
         }
 

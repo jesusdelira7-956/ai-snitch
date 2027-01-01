@@ -398,5 +398,31 @@ mod tests {
         let r_lmasq = DeterministicAdvisor::assess(&l_masq, NetworkProfile::HomeDev, false, false);
         assert_eq!(r_lmasq.level, RiskLevel::Caution);
         assert!(r_lmasq.requires_challenge);
+
+        assert_eq!(
+            windows_catalog::identify_ip_owner("91.189.91.83"),
+            Some("Canonical Group Limited (Ubuntu / Zorin OS APT Archive, AS41231)")
+        );
+        assert_eq!(
+            windows_catalog::identify_ip_owner("2001:67c:1360:8001::24"),
+            Some("Canonical Group Limited (Ubuntu / Zorin OS APT Archive, AS41231)")
+        );
+        assert_eq!(
+            windows_catalog::identify_ip_owner("209.132.181.25"),
+            Some("Fedora / Red Hat Infrastructure (AS22625)")
+        );
+        assert_eq!(
+            windows_catalog::identify_ip_owner("95.217.163.246"),
+            Some("Arch Linux (pkgbuild.com / Hetzner AS24940)")
+        );
+        assert_eq!(
+            windows_catalog::identify_ip_owner("2a04:4e42::204"),
+            Some("Fastly CDN (crates.io / PyPI / Debian / Flathub)")
+        );
+        let mut apt = base_event("packagekitd via http", "91.189.91.83", None, 80);
+        apt.chain.leaf.exe_path = "/usr/lib/apt/methods/http".into();
+        let r_apt = DeterministicAdvisor::assess(&apt, NetworkProfile::HomeDev, false, false);
+        assert_eq!(r_apt.level, RiskLevel::Safe);
+        assert!(r_apt.reasons.iter().any(|r| r.contains("RECOMMENDED: ALLOW")));
     }
 }
