@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -51,6 +51,8 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [llmPort, setLlmPort] = useState(11434);
   const [llmModel, setLlmModel] = useState("qwen2.5:3b");
+  const llmDirtyRef = useRef(false);
+  const [llmSavedMsg, setLlmSavedMsg] = useState<string | null>(null);
   const [llmTestResult, setLlmTestResult] = useState<LocalLlmAdvice | null>(null);
   const [llmTesting, setLlmTesting] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; conn: ConnectionEvent } | null>(
@@ -67,8 +69,10 @@ export default function App() {
         invoke<ConfigPinRecord[]>("list_config_pins"),
       ]);
       setStatus(s);
-      if (s.local_llm_port) setLlmPort(s.local_llm_port);
-      if (s.local_llm_model) setLlmModel(s.local_llm_model);
+      if (!llmDirtyRef.current) {
+        if (s.local_llm_port) setLlmPort(s.local_llm_port);
+        if (s.local_llm_model) setLlmModel(s.local_llm_model);
+      }
       setConnections(c);
       setRules(r);
       setAlerts(a);
@@ -912,17 +916,31 @@ export default function App() {
                 <div className="flex gap-1">
                   {[
                     ["Ollama", 11434],
-                    ["Lemonade", 8000],
+                    ["Lemonade", 13305],
                     ["llama.cpp", 8080],
-                  ].map(([label, p]) => (
-                    <button
-                      key={String(label)}
-                      onClick={() => setLlmPort(Number(p))}
-                      className="theme-control rounded border px-2 py-1 text-[10px] font-medium hover:border-sky-500"
-                    >
-                      {label} :{p}
-                    </button>
-                  ))}
+                  ].map(([label, p]) => {
+                    const active = llmPort === Number(p);
+                    return (
+                      <button
+                        key={String(label)}
+                        onClick={() => {
+                          llmDirtyRef.current = true;
+                          setLlmSavedMsg(null);
+                          setLlmPort(Number(p));
+                          if (Number(p) === 13305 && llmModel.includes(":")) {
+                            setLlmModel("Qwen3-8B-GGUF");
+                          } else if (Number(p) === 11434 && llmModel === "Qwen3-8B-GGUF") {
+                            setLlmModel("qwen2.5:3b");
+                          }
+                        }}
+                        className={`theme-control rounded border px-2 py-1 text-[10px] font-medium hover:border-sky-500 ${
+                          active ? "border-sky-500 ring-1 ring-sky-500/40" : ""
+                        }`}
+                      >
+                        {label} :{p}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -933,7 +951,11 @@ export default function App() {
                   </label>
                   <select
                     value={llmModel}
-                    onChange={(e) => setLlmModel(e.target.value)}
+                    onChange={(e) => {
+                      llmDirtyRef.current = true;
+                      setLlmSavedMsg(null);
+                      setLlmModel(e.target.value);
+                    }}
                     className="theme-control w-full rounded border px-2.5 py-1.5"
                   >
                     <option value="qwen2.5:3b">qwen2.5:3b (Recommended)</option>
@@ -941,6 +963,17 @@ export default function App() {
                     <option value="phi4-mini">phi4-mini (3.8B Reasoning)</option>
                     <option value="llama3.2:3b">llama3.2:3b (Balanced)</option>
                     <option value="gemma3:4b">gemma3:4b (4B)</option>
+                    <option value="Qwen3-8B-GGUF">Qwen3-8B-GGUF (Lemonade)</option>
+                    {![
+                      "qwen2.5:3b",
+                      "qwen2.5:1.5b",
+                      "phi4-mini",
+                      "llama3.2:3b",
+                      "gemma3:4b",
+                      "Qwen3-8B-GGUF",
+                    ].includes(llmModel) && (
+                      <option value={llmModel}>Custom: {llmModel}</option>
+                    )}
                   </select>
                 </div>
                 <div>
@@ -949,7 +982,11 @@ export default function App() {
                   </label>
                   <input
                     value={llmModel}
-                    onChange={(e) => setLlmModel(e.target.value)}
+                    onChange={(e) => {
+                      llmDirtyRef.current = true;
+                      setLlmSavedMsg(null);
+                      setLlmModel(e.target.value);
+                    }}
                     className="theme-control w-full rounded border px-2.5 py-1.5 font-mono"
                   />
                 </div>
@@ -960,7 +997,11 @@ export default function App() {
                   <input
                     type="number"
                     value={llmPort}
-                    onChange={(e) => setLlmPort(Number(e.target.value) || 11434)}
+                    onChange={(e) => {
+                      llmDirtyRef.current = true;
+                      setLlmSavedMsg(null);
+                      setLlmPort(Number(e.target.value) || 11434);
+                    }}
                     className="theme-control w-full rounded border px-2.5 py-1.5 font-mono"
                   />
                 </div>
@@ -968,11 +1009,13 @@ export default function App() {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() =>
-                    invoke("set_local_llm_config", { port: llmPort, model: llmModel }).then(
-                      refreshAll
-                    )
-                  }
+                  onClick={async () => {
+                    const trimmed = llmModel.trim() || "qwen2.5:3b";
+                    await invoke("set_local_llm_config", { port: llmPort, model: trimmed });
+                    llmDirtyRef.current = false;
+                    setLlmSavedMsg(`Saved: 127.0.0.1:${llmPort} (${trimmed})`);
+                    refreshAll();
+                  }}
                   className="rounded bg-emerald-600/90 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500"
                 >
                   Save
@@ -997,6 +1040,11 @@ export default function App() {
                 >
                   {llmTesting ? "Testing..." : "Test Connection"}
                 </button>
+                {llmSavedMsg && (
+                  <span className={`text-[11px] ${isLight ? "text-emerald-800" : "text-emerald-300"}`}>
+                    {llmSavedMsg}
+                  </span>
+                )}
               </div>
 
               {llmTestResult && (

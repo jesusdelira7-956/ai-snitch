@@ -2,6 +2,10 @@
 
 All notable changes to **AI-Snitch** (Jesse In The Lab) are documented here.
 
+## [0.2.2] - 2027-01-01
+### Fixed
+- **Settings Local LLM Form Reset & Lemonade `:13305` Preset (`apps/desktop/src/App.tsx`):** Prevented background `refreshAll()` polling from overwriting unsaved `127.0.0.1 Port` and `Model ID` edits, updated the `Lemonade` preset button to `:13305` (auto-selecting `Qwen3-8B-GGUF` to share GAIA's loaded model without VRAM swaps), highlighted the active port preset, and added a `Saved:` confirmation message.
+
 ## [0.2.1] - 2027-01-01
 ### Fixed
 - **Canonical / Ubuntu & Distro Mirror IP Enrichment (`crates/advisor/src/windows_catalog.rs`):** Added Canonical (`91.189.88.0/21`, `185.125.188.0/22`, AS41231), Fastly (`199.232.0.0/16`), and Debian official mirror IP blocks, plus `EssentialAllow` recognition for verified APT/PackageKit binaries (`/usr/lib/apt/methods/*`, `/usr/libexec/packagekitd`).
